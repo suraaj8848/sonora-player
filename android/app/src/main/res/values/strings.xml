@@ -1,0 +1,8 @@
+<resources><string name="app_name">Sonora</string><color name="icon_bg">#0B0712</color>
+    <!-- media3 shows the picture with this name while a song plays. -->
+    <drawable name="media3_notification_small_icon">@drawable/ic_note</drawable>
+    <string name="like">Like</string>
+    <string name="previous">Previous</string>
+    <string name="play">Play or pause</string>
+    <string name="next">Next</string>
+</resources>

@@ -1,0 +1,8 @@
+-Dcompose.application.configure.swing.globals=true
+-Xms24m
+-Xmx256m
+-XX:+UseSerialGC
+-XX:MinHeapFreeRatio=10
+-XX:MaxHeapFreeRatio=20
+-XX:TieredStopAtLevel=1
+--enable-native-access=ALL-UNNAMED

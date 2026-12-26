@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/all" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/w_back" android:gravity="center_vertical" android:orientation="horizontal" android:padding="10dp">
+    <ImageView android:id="@+id/art" android:layout_width="52dp" android:layout_height="52dp" android:contentDescription="@string/app_name" android:scaleType="centerCrop" android:src="@drawable/w_note" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#B3FFFFFF" android:textSize="13sp" />
+    </LinearLayout>
+    <ImageButton android:id="@+id/like" android:layout_width="40dp" android:layout_height="48dp" android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="@string/like" android:src="@drawable/w_like" />
+    <ImageButton android:id="@+id/prev" android:layout_width="40dp" android:layout_height="48dp" android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="@string/previous" android:src="@drawable/w_prev" />
+    <ImageButton android:id="@+id/play" android:layout_width="40dp" android:layout_height="48dp" android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="@string/play" android:src="@drawable/w_play" />
+    <ImageButton android:id="@+id/next" android:layout_width="40dp" android:layout_height="48dp" android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="@string/next" android:src="@drawable/w_next" />
+</LinearLayout>

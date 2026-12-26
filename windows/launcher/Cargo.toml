@@ -1,0 +1,24 @@
+[package]
+name = "sonora-launcher"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "Sonora"
+path = "src/main.rs"
+
+# Plays the part of `parec` in the tests: writes what the PC plays to its output.
+[[bin]]
+name = "parec"
+path = "src/parec.rs"
+
+[dependencies]
+jni-sys = "0.3"
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
