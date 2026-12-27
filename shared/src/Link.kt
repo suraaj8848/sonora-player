@@ -87,12 +87,16 @@ data class Invite(val print: String, val secret: String, val port: Int, val host
 
 class Unpaired : IOException("Unpaired")
 class NotFound : IOException("Not found")
+/** The right PC is there, but it does not know this phone, for example after its data was deleted. */
+class Stranger : IOException("Stranger")
 
 /** The phone's end: speaks to one known PC and nothing else. */
 class LinkClient(val print: String, held: HeldCertificate = Wire.me, private val sockets: () -> javax.net.SocketFactory? = Platform::lanSockets) : Remote {
+    /** The right PC has shown its certificate during this call. */
+    @Volatile private var met = false
     private val trust = object : X509TrustManager {
         override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = throw CertificateException("Not a server")
-        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) { if (chain.isNullOrEmpty() || Wire.print(chain[0]) != print) throw CertificateException("Not the paired PC") }
+        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) { if (chain.isNullOrEmpty() || Wire.print(chain[0]) != print) throw CertificateException("Not the paired PC"); met = true }
         override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
     }
     private val ssl = Wire.tls(held, trust)
@@ -114,6 +118,7 @@ class LinkClient(val print: String, held: HeldCertificate = Wire.me, private val
         active += call
         try { call.execute().use {
             if (it.code == 410) throw Unpaired()
+            if (it.code == 403) throw Stranger()
             if (!it.isSuccessful) throw IOException("PC answered ${it.code}")
             return it.body.string()
         } } finally { active -= call }
@@ -123,17 +128,23 @@ class LinkClient(val print: String, held: HeldCertificate = Wire.me, private val
     /** Ends every request of the link at once. An app update that is downloading carries on. */
     fun stop() = active.forEach { it.cancel() }
 
-    /** Asks every address at once and keeps the first that answers with the right certificate. */
+    /** Asks every address at once and keeps the first that answers with the right certificate. PCs before 0.7.2 take five seconds on Windows. */
     private fun first(hosts: List<String>, path: String, body: String?): String? {
         if (hosts.isEmpty()) return null
         val pool = Executors.newFixedThreadPool(hosts.size)
         try {
+            met = false
             val race = ExecutorCompletionService<Pair<String, String>>(pool)
-            hosts.forEach { h -> race.submit(Callable { h to call(path, body, h, 5) }) }
-            var gone: Unpaired? = null
+            hosts.forEach { h -> race.submit(Callable { h to call(path, body, h, 12) }) }
+            var gone: IOException? = null
             repeat(hosts.size) {
                 try { val (h, answer) = race.take().get(); address = h; return answer }
-                catch (e: java.util.concurrent.ExecutionException) { if (e.cause is Unpaired) gone = e.cause as Unpaired }
+                catch (e: java.util.concurrent.ExecutionException) {
+                    val c = e.cause
+                    if (c is Unpaired) gone = c
+                    // The PC hangs up without a word on a certificate it does not know.
+                    else if (c is Stranger || met && c is IOException && c !is java.io.InterruptedIOException) gone = gone ?: Stranger()
+                }
             }
             gone?.let { throw it }
             return null
@@ -148,11 +159,13 @@ class LinkClient(val print: String, held: HeldCertificate = Wire.me, private val
     /** Finds the PC at its last addresses, or by calling out on the Wi-Fi if it moved. Routers may block such calls, so its other ports are tried too. */
     fun hello(known: List<String>): JSONObject {
         client = http
-        val asked = System.currentTimeMillis()
-        val o = JSONObject(first(known, "/hello", null) ?: first((search() + nearby(known)).distinct() - known.toSet(), "/hello", null) ?: throw NotFound())
-        val answered = System.currentTimeMillis()
-        val apart = o.getLong("now") - (asked + answered) / 2
-        offset = if (kotlin.math.abs(apart) > 3000 + (answered - asked)) apart else 0
+        // The PC may have no internet and a wrong clock, so it is told the time if this phone is sure of it.
+        fun path() = if (Clock.sure) "/hello?now=${Clock.now()}" else "/hello"
+        val o = JSONObject(first(known, path(), null) ?: first((search() + nearby(known)).distinct() - known.toSet(), path(), null) ?: throw NotFound())
+        val answered = Clock.now()
+        // The PC writes the time just before it answers.
+        val apart = o.getLong("now") - answered
+        offset = if (kotlin.math.abs(apart) > 10_000) apart else 0
         return o
     }
 
@@ -235,7 +248,7 @@ object PhoneLink : LinkSide {
     private var pending: Job? = null
 
     override val paired get() = state.value.paired
-    override val engine: SyncEngine by lazy { SyncEngine(Db.get(), deviceId) { System.currentTimeMillis() + (client?.offset ?: 0) } }
+    override val engine: SyncEngine by lazy { SyncEngine(Db.get(), deviceId) { Clock.now() + (client?.offset ?: 0) } }
     val http get() = client?.http ?: throw NotFound()
 
     /** The PC used last stands first. */
@@ -355,12 +368,12 @@ object PhoneLink : LinkSide {
                     ensureActive()
                     offer.value = null
                     val name = pcs.joinToString(" or ") { "“${it.name}”" }
-                    state.value = state.value.copy(online = false, busy = false, problem = if (e is NotFound) "Can't find $name. Open Sonora on it and use the same Wi-Fi." else "The connection to “${state.value.name}” was lost. Trying again.")
+                    state.value = state.value.copy(online = false, busy = false, problem = if (e is Forgotten) "“${e.message}” is on, but it doesn't know this phone any more. Unpair it here, then scan its code again." else if (e is NotFound) "Can't find $name. Open Sonora on it and use the same Wi-Fi." else "The connection to “${state.value.name}” was lost. Trying again.")
                     if (e !is IOException) System.err.println("Sync: $e")
                 }
                 if (hurried) { hurried = false; pause = 1000 }
                 withTimeoutOrNull(pause) { kick.receive() }
-                pause = (pause * 2).coerceAtMost(15_000)
+                pause = (pause * 2).coerceAtMost(8_000)
             }
         }
     }
@@ -374,6 +387,8 @@ object PhoneLink : LinkSide {
 
     suspend fun player(command: JSONObject? = null): JSONObject = kotlinx.coroutines.withContext(Dispatchers.IO) { (client ?: throw NotFound()).player(command) }
 
+    private class Forgotten(name: String) : IOException(name)
+
     /** Calls every known PC and stays with the first that answers. */
     private suspend fun meet(): LinkClient {
         val all = pcs
@@ -381,9 +396,10 @@ object PhoneLink : LinkSide {
         // Not children of this coroutine: a call that still looks for a PC that is off must not hold up the one that is on.
         val calls = all.map { p -> scope.launch { answers.trySend(p to runCatching { client(p).hello(p.hosts) }) } }
         try {
+            var stranger: Pc? = null
             repeat(all.size) {
                 val (p, r) = answers.receive()
-                val o = r.getOrElse { e -> if (e is Unpaired) removed(p.print); null } ?: return@repeat
+                val o = r.getOrElse { e -> if (e is Unpaired) removed(p.print) else if (e is Stranger) stranger = p; null } ?: return@repeat
                 val c = client(p)
                 val hub = o.getString("hub")
                 client = c
@@ -393,6 +409,7 @@ object PhoneLink : LinkSide {
                 state.value = state.value.copy(name = o.getString("name"), lastSync = p.last)
                 return c
             }
+            stranger?.let { throw Forgotten(it.name) }
             throw NotFound()
         } finally { all.forEach { p -> client(p).let { if (it !== client) it.stop() } }; calls.forEach { it.cancel() } }
     }

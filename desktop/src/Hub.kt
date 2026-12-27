@@ -39,7 +39,7 @@ import kotlin.concurrent.withLock
  * The meeting point of both devices, kept in the PC's own database. The PC's sync engine and the phone's both talk to
  * it. The rules are those of cloud/setup.sql: a change is stored only if it is newer than what is there.
  */
-class Hub(private val sql: Sql, private val now: () -> Long = System::currentTimeMillis) : Remote {
+class Hub(private val sql: Sql, private val now: () -> Long = Clock::now) : Remote {
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private var bell = 0
@@ -90,7 +90,7 @@ object PcLink : LinkSide {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val db by lazy { Db.get() }
     val hub by lazy { Hub(db.sql) }
-    override val engine: SyncEngine by lazy { SyncEngine(db, deviceId).also { it.account(hub.id) } }
+    override val engine: SyncEngine by lazy { SyncEngine(db, deviceId, Clock::now).also { it.account(hub.id) } }
     override val paired get() = state.value.devices.isNotEmpty()
 
     private val me: HeldCertificate get() = Wire.me
@@ -251,7 +251,7 @@ object PcLink : LinkSide {
                 path == "/pair" && x.requestMethod == "POST" -> admit(cert, JSONObject(x.requestBody.readNBytes(4000).toString(Charsets.UTF_8)))?.let(::ok) ?: Reply(410)
                 // The second check happens on every request, so unpairing also ends connections that are already open.
                 cert !in known -> Reply(if (cert in removed) 410 else 403)
-                path == "/hello" -> ok(JSONObject().put("hub", hub.id).put("seq", hub.seq()).put("name", Platform.deviceName).put("now", System.currentTimeMillis())
+                path == "/hello" -> ok(JSONObject().also { q["now"]?.toLongOrNull()?.let { t -> if (!Clock.sure && t > 1_790_000_000_000) Clock.heard(t) } }.put("hub", hub.id).put("seq", hub.seq()).put("name", Platform.deviceName).put("now", Clock.now())
                     .also { o -> offer()?.let { o.put("app", it.getLong("versionCode")).put("appName", it.getString("versionName")) } })
                 path == "/push" -> ok(Wire.json(hub.push(Wire.entries(body())))).also { scope.launch { syncHere() } }
                 path == "/pull" -> ok(Wire.json(hub.pull(q["after"]!!.toLong(), q["limit"]!!.toInt())))

@@ -55,7 +55,11 @@ object Online {
     private const val MAX_TEXT = 20L * 1024 * 1024
     /** Connections can die without a word when the phone changes networks. The pings notice it, and unused connections are not kept for long. */
     val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
-        .pingInterval(4, TimeUnit.SECONDS).connectionPool(okhttp3.ConnectionPool(5, 1, TimeUnit.MINUTES)).also(Platform::trust).build()
+        .pingInterval(4, TimeUnit.SECONDS).connectionPool(okhttp3.ConnectionPool(5, 1, TimeUnit.MINUTES)).also(Platform::trust)
+        .addNetworkInterceptor { chain ->
+            val asked = System.nanoTime()
+            chain.proceed(chain.request()).also { r -> if (r.request.isHttps && r.header("Age") == null && System.nanoTime() - asked < 5_000_000_000) r.headers.getDate("Date")?.let { Clock.heard(it.time) } }
+        }.build()
 
     /** Called when the phone has a new network: what was open belongs to the old one. */
     fun networkChanged() = http.connectionPool.evictAll()

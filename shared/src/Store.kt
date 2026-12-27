@@ -130,15 +130,15 @@ class Db(val sql: Sql) {
     }
 
     fun setLiked(song: String, on: Boolean) =
-        if (on) run("INSERT OR IGNORE INTO liked VALUES(?,?)", song, System.currentTimeMillis()) else run("DELETE FROM liked WHERE song=?", song)
+        if (on) run("INSERT OR IGNORE INTO liked VALUES(?,?)", song, Clock.now()) else run("DELETE FROM liked WHERE song=?", song)
 
     fun countPlay(song: String) = sql.transaction {
         run("INSERT OR IGNORE INTO plays VALUES(?,0,0)", song)
-        run("UPDATE plays SET count=count+1, last=? WHERE song=?", System.currentTimeMillis(), song)
+        run("UPDATE plays SET count=count+1, last=? WHERE song=?", Clock.now(), song)
     }
 
     fun saved() = rows("SELECT id, params, title, sub, art, round FROM saved ORDER BY at DESC, id") { Saved(Ref(it.str(0), it.strOrNull(1)), it.str(2), it.str(3), it.strOrNull(4), it.int(5) == 1) }
-    fun save(s: Saved) = run("INSERT OR IGNORE INTO saved VALUES(?,?,?,?,?,?,?)", s.page.id, s.page.params, s.title, s.sub, s.art, if (s.round) 1 else 0, System.currentTimeMillis())
+    fun save(s: Saved) = run("INSERT OR IGNORE INTO saved VALUES(?,?,?,?,?,?,?)", s.page.id, s.page.params, s.title, s.sub, s.art, if (s.round) 1 else 0, Clock.now())
     fun unsave(id: String) = run("DELETE FROM saved WHERE id=?", id)
 
     fun createPlaylist(name: String): Long = sql.transaction {

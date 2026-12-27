@@ -143,6 +143,57 @@ class LinkTest {
         phone.pair(invite()); assertEquals(1, PcLink.state.value.devices.size)
     }
 
+    /** Linux and Windows on one PC often read its clock differently, so one of them is hours off. Certificates are then "from the future" or older than the clock. */
+    @Test fun aWrongClockDoesNotStopPairing() {
+        for (hours in listOf(6L, -6L, 30L * 24)) {
+            val from = System.currentTimeMillis() + hours * 3_600_000
+            val c = Phone(HeldCertificate.Builder().ecdsa256().validityInterval(from, from + 36_500L * 86_400_000).build()).pair(invite())
+            assertTrue("$hours hours", c.hello(listOf(c.address!!)).has("hub"))
+        }
+        val old = Phone(HeldCertificate.Builder().ecdsa256().validityInterval(1_000_000_000_000, 1_100_000_000_000).build()).pair(invite())
+        assertTrue("a certificate that ran out", old.hello(listOf(old.address!!)).has("hub"))
+    }
+
+    /** Until 0.7.1 each connection on Windows waited five seconds for the name of the phone, and the phone gave up. */
+    @Test fun nobodyAsksForTheNameOfAPhone() {
+        val t = System.nanoTime()
+        assertEquals("10.9.8.7", java.net.InetAddress.getByAddress(byteArrayOf(10, 9, 8, 7)).hostName)
+        assertTrue("took ${(System.nanoTime() - t) / 1_000_000} ms", System.nanoTime() - t < 200_000_000)
+        assertEquals("127.0.0.1", java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)).hostName)
+        assertTrue("addresses are still found", java.net.InetAddress.getByName("localhost").isLoopbackAddress)
+    }
+
+    /** A PC whose data is gone doesn't know the phone. The phone must hear that, not "use the same Wi-Fi". */
+    @Test fun aForgottenPhoneIsToldSo() {
+        val a = Phone(); val c = a.pair(invite()); val b = Phone().pair(invite())
+        val at = c.address!!; val stranger = Phone().client(c.print)
+        assertTrue(fails("never paired") { stranger.hello(listOf(at)) } is Stranger)
+        invite(); assertTrue(fails("never paired, while a code is shown") { Phone().client(c.print).hello(listOf(at)) } is Stranger); PcLink.endInvite()
+        assertTrue("another PC at that address is just not found", fails("wrong PC") { Phone().client("0".repeat(64)).hello(listOf(at)) } is NotFound)
+        assertTrue("the paired phone still works", c.hello(listOf(at)).has("hub"))
+        assertTrue(b.hello(listOf(at)).has("hub"))
+    }
+
+    @Test fun theRealTimeWinsOverAWrongClock() {
+        var wall = 1_800_000_000_000; var nano = 5_000_000_000L
+        fun pass(ms: Long) { wall += ms; nano += ms * 1_000_000 }
+        val real = wall + 20_700_000 // 5 hours 45 minutes, as on the owner's PC
+        val t = TrueTime({ wall }, { nano })
+        assertEquals("nobody said anything yet", wall, t.now()); assertTrue(!t.sure)
+        t.heard(real); assertEquals(real, t.now()); assertTrue(t.sure)
+        pass(60_000); assertEquals(real + 60_000, t.now())
+        wall += 3_600_000; assertEquals("asleep for an hour", real + 3_660_000, t.now())
+        val u = TrueTime({ wall }, { nano }); val r = wall + 20_700_000
+        u.heard(r); pass(5000); wall += 20_700_400
+        assertEquals("the system put its clock right", wall, u.now()); pass(1000); assertEquals(wall, u.now())
+        u.heard(wall + 4000); assertEquals("a few seconds don't matter", wall, u.now())
+    }
+
+    @Test fun thePhoneTellsThePcTheTime() {
+        val c = Phone().pair(invite())
+        val o = c.hello(listOf(c.address!!)); assertTrue(kotlin.math.abs(o.getLong("now") - Clock.now()) < 5000); assertEquals(0L, c.offset)
+    }
+
     @Test fun thePhoneCanLeave() {
         val c = Phone().pair(invite())
         c.bye()

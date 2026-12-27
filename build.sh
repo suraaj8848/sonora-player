@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds everything into out/: the phone app, and the PC apps for Linux and Windows with the phone app packed inside them as an update.
 #   ./build.sh                     the version named in the Gradle files
-#   ./build.sh 0.7.1 10            a new version; the second number must go up every time
+#   ./build.sh 0.7.2 11            a new version; the second number must go up every time
 #   ./build.sh pc 2              only the PC app, as change 2 of its version (0.6.2-2); the phone app inside stays the finished one
 #   ./build.sh gradle <tasks>      only the Rust engine and the given Gradle tasks
 set -euo pipefail

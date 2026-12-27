@@ -13,7 +13,7 @@ All three versions are built on Linux. No Windows is needed.
 ## Build
 ```
 ./build.sh             # the version named in the Gradle files
-./build.sh 0.7.2 11    # a new version; the second number must go up every time
+./build.sh 0.7.3 12    # a new version; the second number must go up every time
 ```
 The files are then in `out/`. The PC packages contain the phone app, so the phone can update from the PC.
 

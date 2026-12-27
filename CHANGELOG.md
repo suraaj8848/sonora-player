@@ -1,5 +1,11 @@
 # Changes
 
+## 0.7.2 (27 December 2026)
+- Windows: the phone finds the PC every time. Before, Windows took five seconds to answer, and the phone had often given up by then
+- The phone looks for the PC more often and waits longer for it
+- If a PC no longer knows the phone, the phone says so instead of asking for the same Wi-Fi
+- Sync uses the real time, also when the clock of a device is wrong, as often happens with Windows and Linux on one PC
+
 ## 0.7.1 (27 December 2026)
 First public version.
 - The title bar is part of the window, in the colour of the page
