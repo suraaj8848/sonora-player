@@ -58,12 +58,39 @@ No account, no adverts, no server.
 - PC: panels you can drag, tray icon, media keys, title bar in the colour of the page
 - Phone: home screen widget, controls in the notification
 
+## Optional: a free YouTube API key
+**Sonora works without a key.** You can leave the box empty: playing, downloading, searching and syncing all work. A key adds this:
+
+| | Box empty | With your own key |
+|---|---|---|
+| Views and channel pictures in song results | Looked up one by one for the first few results, only on Wi-Fi | Fetched together, also on mobile data |
+| Views, likes and comments of a song | Read from YouTube's page, which can be slow or refused | Asked from Google directly, with the page as a backup |
+| Search when YouTube refuses the normal one | One backup | Google's official search as an extra backup |
+
+A key does **not** improve the sound, speed up downloads, remove YouTube's limits on playing, or open age-restricted songs.
+
+### Create the key (about 5 minutes, no payment card)
+1. Open [console.cloud.google.com](https://console.cloud.google.com/) and sign in with a Google account.
+2. Create a project. Any name will do, for example `Sonora`.
+3. Open the [YouTube Data API v3 page](https://console.cloud.google.com/apis/library/youtube.googleapis.com), check that your project is selected at the top, and press **Enable**.
+4. Open [Credentials](https://console.cloud.google.com/apis/credentials) and choose **Create credentials → API key**.
+5. Under **API restrictions**, choose only **YouTube Data API v3**. Leave the application restrictions at **None** and the service account box unticked. Press **Create** and copy the key.
+6. In Sonora, open **Settings → YouTube API key**, paste it and press **Check and save**. "Key saved. It works." means you are done.
+
+Do step 6 on each device, because the key is not synced. If Google rejects a new key, wait a few minutes and try again.
+
+### Good to know
+- **Free, with a daily limit:** by default 100 official searches and 10,000 units for everything else. Sonora uses 1 or 2 units for most requests. When the limit is reached, Sonora goes on as if there were no key.
+- **Keep it private:** don't share the key or put it in a screenshot. Everybody should make their own. It is stored encrypted on the phone, and readable only by your user on the PC.
+- **Google can see** that these requests come from your project. If you don't want that, leave the box empty.
+- **To stop using it:** press **Remove key** in Sonora, and delete the key on the Credentials page.
+
 ## Privacy
 - No account, no tracking, no server of its own
 - Only devices you paired can connect, and only inside your network
 - Online music comes from YouTube, so YouTube sees which songs you open
 - Lyrics come from LRCLIB. SponsorBlock and the number of dislikes are contacted only while their switch is on
-- A YouTube API key is optional and stays on your device
+- A [YouTube API key](#optional-a-free-youtube-api-key) is optional. It is stored on your device and sent only to Google
 
 ## What it cannot do
 - Cast to a TV or speaker: the cast button controls Sonora on your PC

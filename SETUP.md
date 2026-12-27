@@ -60,7 +60,7 @@ From now on they sync by themselves while both apps are open. Music files stay o
 | Hide downloads from other phone apps | Settings → Keep downloads inside the app only |
 | See an estimate of dislikes | Settings → Show the number of dislikes |
 
-A YouTube API key is **not needed**. If you have one, enter it in Settings to see view counts and channel pictures sooner.
+A YouTube API key is **not needed**. A free one adds view counts and channel pictures sooner, and a backup search. [What it adds and how to create one](README.md#optional-a-free-youtube-api-key).
 
 ## 7. Update
 - **PC:** install the newer file over the old one.
