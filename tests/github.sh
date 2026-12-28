@@ -16,7 +16,11 @@ measured() {
     for try in 1 2 3; do rm -rf "$OUT/$name.home"; part "$@"; grep -q "^ran .*bad 0" "$OUT/$name.log" && return
         echo "try $try of $name:"; grep -E "^(FAIL|LEVELS)" "$OUT/$name.log" | cut -c1-400; done
 }
-part match MatchTest & part library LibraryTest & part sync SyncTest & wait
+part match MatchTest & part library LibraryTest & part sync SyncTest & part news NewsTest & wait
+# A disk of two megabytes, to run out of room on.
+mkdir -p "$OUT/small" && sudo -n mount -t tmpfs -o size=2m,mode=777 tmpfs "$OUT/small" 2> /dev/null && export SONORA_SMALL_DISK=$OUT/small
+part update UpdateTest & part news-screens NewsUiTest & wait
+[ -n "${SONORA_SMALL_DISK:-}" ] && sudo -n umount "$OUT/small"
 # These measure sound or use the same ports, so they run alone.
 part link LinkTest; measured fade SoundTest#a_oneSongFadesIntoTheNext
 part sound SoundTest#b_trimmedSongsPlayOnlyTheirPart SoundTest#c_stopsAfterThisSong SoundTest#d_longRecordingsGoOnWhereTheyWere SoundTest#e_soundIsRememberedPerSongAndPerHeadphones SoundTest#f_findsASongByALineOfItsWords SoundTest#g_newReleasesAreTold SoundTest#h_takeoutAddsPlaylistsOnce SoundTest#i_realAnswersOfYouTubeSponsorBlockAndLyrics
@@ -27,10 +31,10 @@ part screens-1 UiTest#localMusicPlaylistsEqualizerAndThemes & part screens-2 UiT
 part themes-pc UiTest#themesOnThePc UiTest#moreThemesOnThePc & part themes-phone UiTest#themesOnThePhone UiTest#moreThemesOnThePhone & wait
 part panels UiTest#sidebarCanBeDragged UiTest#bothPanelsCanBeDragged UiTest#bothPanelsCanBeDraggedInMoreThemes UiTest#panelsWithZoom & part zoom UiTest#zoomWithTheKeyboard UiTest#magnifyingGlass UiTest#aFloodOfFingers UiTest#wildFingers UiTest#aSwipeKeepsItsDirection & wait
 part back UiTest#backGoesOneStepAtATime
-part net-spotify SpotifyLiveTest & part net-key ApiKeyTest & wait
+part net-spotify SpotifyLiveTest & part net-key ApiKeyTest & part net-mixes MixLiveTest & wait
 part net-links UiTest#linksLongListsAndImports & part net-search UiTest#searchPlayVideoLyricsAndDownload & wait
 ( timeout 600 python3 tests/wifi.py; echo "wifi ended with $?" ) > "$OUT/wifi.log" 2>&1
-grep -hE "^(ok  |FAIL|NOT RUN|ran |PASS|wifi ended|LIST|LIVE|LEVELS)" "$OUT"/*.log | cut -c1-330
+grep -hE "^(ok  |FAIL|NOT RUN|ran |PASS|wifi ended|LIST|LIVE|MIX|LEVELS)" "$OUT"/*.log | cut -c1-330
 bad=0
 for l in "$OUT"/*.log; do n=$(basename "$l" .log); [[ $n == wifi ]] && { grep -q "wifi ended with 0" "$l" || { echo "PROBLEM wifi"; tail -8 "$l"; bad=1; }; continue; }
     grep -q "^ran .*bad 0" "$l" && continue; echo "PROBLEM $n"; tail -12 "$l" | cut -c1-300; [[ $n == net-* ]] || bad=1; done

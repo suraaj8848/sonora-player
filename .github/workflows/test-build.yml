@@ -108,10 +108,10 @@ jobs:
           adb=$ANDROID_HOME/platform-tools/adb
           timeout 400 $adb wait-for-device; for i in $(seq 1 150); do [ "$($adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 15
           O=android/app/build/outputs/apk; $adb install -r -g $O/debug/app-x86_64-debug.apk; $adb install -r -g $O/androidTest/debug/app-debug-androidTest.apk
-          P=app.sonora.player; for c in EngineTest ShuffleTest LibraryTest SyncTest ServiceTest OnlineTest; do
+          P=app.sonora.player; for c in EngineTest ShuffleTest LibraryTest NewsTest SyncTest ServiceTest OnlineTest; do
             echo "== $c"; timeout 500 $adb shell am instrument -w -e class $P.$c -e tests_regex "'^(?!.*#live).*'" $P.debug.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/$c.log | grep -vE "^\s+at |^$" | tail -40 | cut -c1-300
           done
-          bad=0; for c in EngineTest ShuffleTest LibraryTest SyncTest ServiceTest OnlineTest; do grep -q "^OK (" /tmp/$c.log || { echo "PROBLEM $c"; bad=1; }; done
+          bad=0; for c in EngineTest ShuffleTest LibraryTest NewsTest SyncTest ServiceTest OnlineTest; do grep -q "^OK (" /tmp/$c.log || { echo "PROBLEM $c"; bad=1; }; done
           # This one stopped once without a reason, so it is looked at more often, with what Android says about the sound.
           for n in $(seq 1 10); do $adb logcat -c; timeout 200 $adb shell am instrument -w -e class $P.ServiceTest#trimsAreKeptAndTheTimerStopsAfterTheSong $P.debug.test/androidx.test.runner.AndroidJUnitRunner > /tmp/again.log
             if grep -q "^OK (" /tmp/again.log; then echo "again $n: OK"; else echo "again $n: FAIL"; grep -m1 "not reached" /tmp/again.log; $adb logcat -d | grep -iE "AudioFocus|MediaFocus|AudioTrack|AudioFlinger|ExoPlayer|sonora" | tail -40 | cut -c1-260; bad=$((bad+1)); fi; done
