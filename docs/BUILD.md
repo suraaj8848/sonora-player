@@ -13,7 +13,7 @@ All three versions are built on Linux. No Windows is needed.
 ## Build
 ```
 ./build.sh             # the version named in the Gradle files
-./build.sh 0.7.3 12    # a new version; the second number must go up every time
+./build.sh 0.8.0 13    # a new version; the second number must go up every time
 ```
 The files are then in `out/`. The PC packages contain the phone app, so the phone can update from the PC.
 
@@ -28,6 +28,16 @@ storeFile=sonora.jks
 password=<your password>
 ```
 Git ignores both files. Never publish them. Without them the phone app is built unsigned, and Android does not install it.
+
+## Signing the list of files
+The app installs an update from GitHub only if `SHA256SUMS.txt` in the release is signed with the same key, and names the file:
+```
+./sums.sh 0.8.0 out android/sonora.jks android/keystore.properties
+```
+Put `SHA256SUMS.txt` and `SHA256SUMS.sig` into the release together with the other files. With a key of your own, also replace its public half, `desktop/res/sonora.pub`:
+```
+keytool -exportcert -rfc -keystore android/sonora.jks -alias sonora | openssl x509 -pubkey -noout > desktop/res/sonora.pub
+```
 
 ## Where things are
 | Folder | What |

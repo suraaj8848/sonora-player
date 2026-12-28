@@ -16,7 +16,7 @@ object Updating {
     }
     private val program: File? by lazy { ProcessHandle.current().info().command().orElse(null)?.let(::File)?.takeIf { it.nameWithoutExtension.equals("sonora", true) } }
     /** Only an installed app can be replaced by its setup. */
-    val able: Boolean get() = program != null
+    val able: Boolean get() = program != null && (windows || File("/usr/bin/apt-get").exists())
     val folder get() = File(Platform.data, "update")
     /** Closes the app the usual way. */
     @Volatile var quit: () -> Unit = {}
@@ -28,18 +28,26 @@ object Updating {
     /** Returns what went wrong, or null when the new version is about to open. */
     fun install(f: File): String? = if (windows) windows(f) else linux(f)
 
+    /**
+     * The package ends a running Sonora before it replaces files. So a helper outside of Sonora does the work and opens the new version.
+     * With the rights of the system, it takes a copy that nobody else can change and checks that one once more.
+     */
     private fun linux(f: File): String? {
-        val (code, said) = try { run("pkexec", "/usr/bin/apt-get", "install", "-y", "-q", f.path) } catch (_: java.io.IOException) { 127 to "" }
-        // 126: the window for the password was closed. 127: there is nothing on this system that could ask for it.
-        if (code == 126) return "Not updated: installing needs your password. Your current version still works."
-        if (code == 127) return "This system cannot ask for your password here. Open a terminal and run: sudo apt install ${f.path}"
-        if (code != 0) return "The update was not installed. Your current version still works. " + said.lines().lastOrNull { it.startsWith("E:") }.orEmpty()
-        f.parentFile.deleteRecursively()
-        // The new one can only start when this one is gone.
-        ProcessBuilder("/bin/sh", "-c", "while kill -0 ${ProcessHandle.current().pid()} 2>/dev/null; do sleep 0.3; done; exec ${program?.path ?: "/opt/sonora/bin/sonora"}")
-            .directory(File("/")).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        quit()
-        return null
+        val root = "t=\$(mktemp -d) && cp \"\$1\" \"\$t/sonora.deb\" && echo \"\$2  \$t/sonora.deb\" | sha256sum -c --quiet && chmod 755 \"\$t\" && DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=60 \"\$t/sonora.deb\"; c=\$?; rm -rf \"\$t\"; exit \$c"
+        val helper = "pkexec /bin/sh -c \"\$1\" sh \"\$2\" \"\$3\" > \"\$4\" 2>&1 || exit \$?; ( i=0; while kill -0 \$5 2> /dev/null && [ \$i -lt 60 ]; do sleep 0.5; i=\$((i+1)); done; cd /; exec env -u LD_LIBRARY_PATH -u _JPACKAGE_LAUNCHER \"\$6\" ) > /dev/null 2>&1 &"
+        val log = File(f.parentFile, "log")
+        val sum = Versions.offer.value?.sha256 ?: return null
+        val code = try {
+            ProcessBuilder("/bin/sh", "-c", helper, "sh", root, f.path, sum, log.path, "${ProcessHandle.current().pid()}", program!!.path).directory(File("/"))
+                .redirectInput(File("/dev/null")).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start().waitFor()
+        } catch (_: java.io.IOException) { 127 }
+        return when (code) {
+            0 -> { quit(); null }
+            // 126: the window for the password was closed. 127: there is nothing on this system that could ask for it.
+            126 -> "Not updated: installing needs your password. Your current version still works."
+            127 -> "This system cannot ask for your password here. Open a terminal and run: sudo apt install ${f.path}"
+            else -> "The update was not installed. Your current version still works. " + runCatching { log.readLines().lastOrNull { it.startsWith("E:") } }.getOrNull().orEmpty()
+        }
     }
 
     /** The setup closes Sonora itself. A helper outside of Sonora waits for its end and opens the new version, without the rights of the setup. */

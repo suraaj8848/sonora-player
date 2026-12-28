@@ -44,12 +44,18 @@ No account, no adverts, no server.
 - Pause, resume and retry downloads; each song is stored only once
 - Deleted playlists can be brought back for 30 days
 - Import from links, CSV files and Google Takeout
+- Wrong song? Pick another one with one tap, or repair a whole Spotify import
+- Find duplicates in a playlist, other versions of a song included
+- Import YouTube mixes with as many songs as you want, up to 500
+- Saved YouTube playlists follow their owner, and stay readable when the owner deletes them
+- Listening recap: top songs, artists and hours for every month and year
+- Backup and restore in one file
 
 ## Phone and PC together
 - Playlists, their order, likes and history sync by themselves while both apps are open
 - Use the phone as a remote for the PC, or move the music from one to the other
 - One phone works with several PCs
-- The phone gets app updates from the PC with one button
+- Update with one button. Only versions signed by Sonora are installed
 
 ## Look and handling
 - Classic, Cinema, Dusk, Studio, Gallery and Quiet
@@ -88,6 +94,8 @@ Do step 6 on each device, because the key is not synced. If Google rejects a new
 ## Privacy
 - No account, no tracking, no server of its own
 - Only devices you paired can connect, and only inside your network
+- Your listening history and recap stay on your own devices
+- Once a day, Sonora asks GitHub whether there is a new version
 - Online music comes from YouTube, so YouTube sees which songs you open
 - Lyrics come from LRCLIB. SponsorBlock and the number of dislikes are contacted only while their switch is on
 - A [YouTube API key](#optional-a-free-youtube-api-key) is optional. It is stored on your device and sent only to Google

@@ -1,5 +1,15 @@
 # Changes
 
+## 0.8.0 (not released yet)
+- Wrong song? Pick another: the menu of a song shows other matches, and one tap swaps it. It keeps its place, with Undo
+- Repair from Spotify: compares a playlist with its original and shows every change before anything is replaced
+- Updates inside the app from GitHub, on the phone, Linux and Windows. Only files signed by Sonora are installed
+- Backup and restore: playlists, likes, history and settings in one file
+- Find duplicates in a playlist, also other versions of the same song
+- Listening recap: top songs, top artists and hours, for every month and year. Counting begins with this version
+- Links of YouTube mixes can be imported, with 1 to 500 songs, and refreshed later
+- Saved YouTube playlists show the changes of their owner. When one is deleted or made private, you can keep its last known songs
+
 ## 0.7.3 (29 December 2026)
 - Spotify playlists: songs are no longer swapped for others. Title and artist now decide, not only the length. Songs that cannot be found are listed as missing instead
 - The link of a single Spotify song now works and shows the song

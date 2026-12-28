@@ -7,10 +7,10 @@ Open the **[latest release](https://github.com/suraaj8848/sonora-player/releases
 
 | File | For |
 |---|---|
-| `Sonora-0.7.3.apk` | Android 8 or newer. Almost every phone |
-| `Sonora-0.7.3-old-32bit-phones.apk` | Only if Android says the first one does not fit |
-| `Sonora-0.7.3-windows.exe` | Windows 10 or 11, 64-bit |
-| `sonora_0.7.3_amd64.deb` | Debian 12, Ubuntu 22.04, Mint, Kali and newer, 64-bit |
+| `Sonora-0.8.0.apk` | Android 8 or newer. Almost every phone |
+| `Sonora-0.8.0-old-32bit-phones.apk` | Only if Android says the first one does not fit |
+| `Sonora-0.8.0-windows.exe` | Windows 10 or 11, 64-bit |
+| `sonora_0.8.0_amd64.deb` | Debian 12, Ubuntu 22.04, Mint, Kali and newer, 64-bit |
 
 ## 2. Install on the phone
 1. Open the `.apk` on the phone (Downloads, or the Files app).
@@ -28,7 +28,7 @@ On first start, allow access to your music so Sonora can show the songs on the p
 
 **Linux**
 ```
-sudo apt install ./sonora_0.7.3_amd64.deb
+sudo apt install ./sonora_0.8.0_amd64.deb
 ```
 Run this in the folder with the file. Then open **Sonora** from the app menu.
 
@@ -50,6 +50,9 @@ From now on they sync by themselves while both apps are open. Music files stay o
 | YouTube Music, all of them | On takeout.google.com choose only "YouTube and YouTube Music". Open the ZIP with **Library → Import from file** |
 | Spotify, up to 100 songs | Paste the playlist's link into the search box |
 | Spotify, longer lists | Export a CSV file with a tool of your choice, then **Library → Import from file** |
+| A YouTube mix | Paste its link and choose how many songs you want, up to 500 |
+
+**A Spotify playlist from before version 0.7.3 has wrong songs?** Open it, press **⋮ → Repair from Spotify** and paste its link. You see every change before anything is replaced. For a single song: **⋮ → Wrong song? Pick another**.
 
 ## 6. Make it yours
 | I want to | Go to |
@@ -60,12 +63,17 @@ From now on they sync by themselves while both apps are open. Music files stay o
 | Hide downloads from other phone apps | Settings → Keep downloads inside the app only |
 | See an estimate of dislikes | Settings → Show the number of dislikes |
 
+### Backup
+**Settings → Backup → Save a backup** makes one file with your playlists, likes, saved pages, history and settings. **Restore from a file** adds what is missing, on this or another device, and deletes nothing. Your API key and your music files are not in it.
+
 A YouTube API key is **not needed**. A free one adds view counts and channel pictures sooner, and a backup search. [What it adds and how to create one](README.md#optional-a-free-youtube-api-key).
 
 ## 7. Update
-- **PC:** install the newer file over the old one.
-- **Phone, paired:** update the PC first, open Sonora on both, and press **Update** on the phone.
-- **Phone, not paired:** install the newer `.apk` over the old one.
+Sonora looks for a new version once a day and shows **"Version … is ready"**. Press **Update**: it downloads the file, checks that it really comes from Sonora, installs it and opens again. Or press **Settings → Updates → Look for updates**.
+
+- The phone asks once whether Sonora may install updates. Linux asks for your password, Windows for your permission.
+- A paired phone can also get the new version from the PC.
+- **Version 0.7.3 or older on a PC** cannot do this yet: install the newer file over the old one, one last time.
 
 **Don't uninstall first**, or your playlists on that device are gone.
 
