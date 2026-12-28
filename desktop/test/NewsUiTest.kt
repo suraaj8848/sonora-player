@@ -26,7 +26,10 @@ class NewsUiTest : Screens() {
     }
     private val tube = Tube()
     @After fun end() { Online.imitation = null; Prefs.setMix(100) }
-    private fun s(n: Int, title: String, artist: String = "Band", sec: Int = 200) = Song("yt:" + "newui%06d".format(n), title, artist, "YouTube", sec * 1000L, null)
+    // All tests share one library, so each has songs of its own.
+    private val base = next.getAndAdd(1000)
+    private companion object { val next = java.util.concurrent.atomic.AtomicInteger(1000) }
+    private fun s(n: Int, title: String, artist: String = "Band", sec: Int = 200) = Song("yt:" + "newui%06d".format(base + n), title, artist, "YouTube", sec * 1000L, null)
     private fun PlayerVm.list(name: String) = playlists.first { it.name == name }
     private fun PlayerVm.titles(name: String) = resolve(list(name).keys).map { it.title }
     private fun DesktopComposeUiTest.idle(n: Int = 25) = repeat(n) { step() }
@@ -58,8 +61,8 @@ class NewsUiTest : Screens() {
         tube.songs = right; tube.wanted = right.map { Wanted(it.title, it.artist, it.durationMs) }
         vm.createPlaylist("Old", listOf(wrong, right[1], right[2], own)); wait("made") { vm.playlists.size == 1 }; val was = vm.titles("Old")
         tap("Library"); tap("Old"); tap("More options for Old"); picture("list-menu"); tap("Repair from Spotify"); see("Paste the link"); picture("repair-ask")
-        onNode(hasSetTextAction() and hasText("Link of the Spotify playlist")).performTextInput("https://example.com/x"); tap("Compare"); see("not a link to a Spotify playlist")
-        onNode(hasSetTextAction() and hasText("Link of the Spotify playlist")).performTextReplacement("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=1"); tube.error = UnknownHostException("x"); tube.asked = 0; tube.failAt = 1; tap("Compare"); see("Nothing was changed"); picture("repair-offline"); assertEquals(was, vm.titles("Old"))
+        onNode(hasSetTextAction() and hasText("Link of the Spotify playlist")).performTextInput("https://example.com/x"); idle(6); tap("Compare"); see("not a link to a Spotify playlist")
+        onNode(hasSetTextAction() and hasText("Link of the Spotify playlist")).performTextReplacement("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=1"); tube.error = UnknownHostException("x"); tube.asked = 0; tube.failAt = 1; idle(6); tap("Compare"); see("Nothing was changed"); picture("repair-offline"); assertEquals(was, vm.titles("Old"))
         tube.error = null; tap("Compare"); see("Instead of Mother Love"); see("Was missing"); picture("repair-plan"); assertEquals("only shown so far", was, vm.titles("Old"))
         back(); idle(); assertEquals("closing changes nothing", was, vm.titles("Old")); assertEquals("the link is remembered", "playlist/37i9dQZF1DXcBWIGoYBM5M", vm.list("Old").spotify)
         tap("More options for Old"); tap("Repair from Spotify"); see("shows every change"); tap("Compare"); see("Change 2 songs"); tap("Africa"); see("Change 1 song"); tap("Africa"); tap("Change 2 songs")

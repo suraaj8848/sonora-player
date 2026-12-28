@@ -11,7 +11,7 @@ object Repair {
     class Pair(val wanted: Wanted, val song: Song?, val points: Double, val after: String?)
 
     /** From this on it is the wanted song without a doubt. */
-    private const val SURE = 135.0
+    private const val SURE = 130.0
 
     private fun points(w: Wanted, s: Song) = listOfNotNull(Match.points(w, s), Match.points(w, s, video = true)).maxOrNull()
 
