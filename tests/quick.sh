@@ -8,7 +8,10 @@ part() {
       timeout 500 "$JAVA_HOME/bin/java" -Xmx1g -Djava.awt.headless=true -Dkotlinx.coroutines.test.default_timeout=3m -cp "$(cat build/test-classpath.txt)" app.sonora.player.Run "$@" ) > "$OUT/$name.log" 2>&1
 }
 part match MatchTest & part library LibraryTest & part sync SyncTest & part news NewsTest & wait
-part news-screens NewsUiTest & part lists UiTest#listsAndDownloadControls & wait
+# A disk of two megabytes, to run out of room on.
+mkdir -p "$OUT/small" && sudo -n mount -t tmpfs -o size=2m,mode=777 tmpfs "$OUT/small" 2> /dev/null && export SONORA_SMALL_DISK=$OUT/small
+part update UpdateTest & part news-screens NewsUiTest & part lists UiTest#listsAndDownloadControls & wait
+[ -n "${SONORA_SMALL_DISK:-}" ] && sudo -n umount "$OUT/small"
 grep -hE "^(ok  |FAIL|NOT RUN|ran |LIST)" "$OUT"/*.log | cut -c1-400
 bad=0; for l in "$OUT"/*.log; do grep -q "^ran .*bad 0" "$l" || { echo "PROBLEM $(basename "$l" .log)"; tail -25 "$l" | cut -c1-300; bad=1; }; done
 exit $bad

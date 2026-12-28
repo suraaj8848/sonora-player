@@ -153,16 +153,24 @@ fun ListScrollbar(state: LazyListState, modifier: Modifier) = VerticalScrollbar(
     style = androidx.compose.foundation.LocalScrollbarStyle.current.copy(unhoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), hoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)))
 
 @Composable
-fun rememberFilePicker(pictures: Boolean = false, picked: (PickedFile) -> Unit): () -> Unit = {
-    val c = JFileChooser(System.getProperty("user.home")).apply { dialogTitle = if (pictures) "Choose a picture" else "Choose a playlist file"; if (pictures) fileFilter = javax.swing.filechooser.FileNameExtensionFilter("Pictures", "jpg", "jpeg", "png", "gif", "bmp") }
-    if (c.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) c.selectedFile.let { f -> picked(PickedFile(f.name) { f.inputStream() }) }
-}
+fun rememberFilePicker(pictures: Boolean = false, picked: (PickedFile) -> Unit): () -> Unit = { Files.open(pictures)?.let { f -> picked(PickedFile(f.name) { f.inputStream() }) } }
 
 /** Asks where a file should go, and writes it there. */
 @Composable
 fun rememberFileSaver(done: (Boolean) -> Unit): (name: String, bytes: ByteArray) -> Unit = { name, bytes ->
-    val c = JFileChooser(System.getProperty("user.home")).apply { dialogTitle = "Save the backup"; selectedFile = java.io.File(currentDirectory, name) }
-    if (c.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) done(runCatching { c.selectedFile.writeBytes(bytes) }.isSuccess)
+    Files.save(name)?.let { f -> done(runCatching { f.writeBytes(bytes) }.isSuccess) }
+}
+
+/** The windows of the system that ask for a file. Tests answer in their place. */
+object Files {
+    var save: (String) -> java.io.File? = { name ->
+        val c = JFileChooser(System.getProperty("user.home")).apply { dialogTitle = "Save the backup"; selectedFile = java.io.File(currentDirectory, name) }
+        if (c.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) c.selectedFile else null
+    }
+    var open: (Boolean) -> java.io.File? = { pictures ->
+        val c = JFileChooser(System.getProperty("user.home")).apply { dialogTitle = if (pictures) "Choose a picture" else "Choose a file"; if (pictures) fileFilter = javax.swing.filechooser.FileNameExtensionFilter("Pictures", "jpg", "jpeg", "png", "gif", "bmp") }
+        if (c.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) c.selectedFile else null
+    }
 }
 
 private const val W = 1280

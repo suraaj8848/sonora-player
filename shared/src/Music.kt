@@ -88,8 +88,8 @@ object Music {
     /** The short form, so the caller can keep it for the next start. */
     suspend fun raw(r: Ref): String = withContext(Dispatchers.IO) { ask("browse", "browseId" to r.id, "params" to r.params?.replace("%3D", "=")) }
 
-    suspend fun open(r: Ref): Sheet = try { parse(raw(r)) } catch (e: Exception) {
-        if (e is kotlinx.coroutines.CancellationException || !r.id.startsWith("VL") || Online.offline(e)) throw e
+    suspend fun open(r: Ref): Sheet = try { Online.imitation?.let { i -> withContext(Dispatchers.IO) { i.page(r, null).copy(path = "browse ${r.id}") } } ?: parse(raw(r)) } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException || !r.id.startsWith("VL") || Online.offline(e) || Online.imitation != null) throw e
         // The older way of reading playlists, in case this one stops working.
         val (title, songs) = try { Online.playlist("https://www.youtube.com/playlist?list=${r.id.drop(2)}") } catch (second: Exception) {
             // The first answer says best why there is nothing: 404 is a playlist that does not exist any more.
@@ -103,7 +103,7 @@ object Music {
     /** The page with its next part added: more songs first, then more shelves. */
     suspend fun more(s: Sheet): Sheet = withContext(Dispatchers.IO) {
         val token = s.next ?: s.after ?: return@withContext s
-        val got = parse(ask(s.path, "continuation" to token), s.path)
+        val got = Online.imitation?.page(Ref(s.path.substringAfter(' ')), token) ?: parse(ask(s.path, "continuation" to token), s.path)
         if (s.next == null) return@withContext s.copy(shelves = s.shelves + got.shelves, after = got.after.takeIf { it != token }, next = null)
         val at = s.shelves.indexOfLast { it.rows }
         val fresh = got.shelves.flatMap { it.tiles }
@@ -127,6 +127,7 @@ object Music {
 
     /** One page of a mix. `list` is its name, `video` the song it goes on from. */
     suspend fun mix(list: String, video: String?, token: String?): Sheet = withContext(Dispatchers.IO) {
+        Online.imitation?.let { return@withContext it.mix(list, video, token) }
         if (token != null) parse(ask("next", "continuation" to token, "playlistId" to list, "isAudioOnly" to true), "next")
         else parse(ask("next", "videoId" to video, "playlistId" to list, "isAudioOnly" to true), "next")
     }

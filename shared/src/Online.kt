@@ -47,7 +47,17 @@ data class LyricLine(val at: Long?, val text: String)
 class Picked(val url: String, val itag: Int, val type: String)
 
 /** Everything that talks to the internet. The rest of the app does not know where songs come from. */
+/** Answers in the place of YouTube's and Spotify's, for tests. */
+interface Imitation {
+    fun search(text: String, kind: String): Results = Results()
+    fun page(r: Ref, token: String?): Sheet = Sheet(emptyList())
+    fun mix(list: String, video: String?, token: String?): Sheet = Sheet(emptyList())
+    fun spotify(kind: String, id: String): Pair<String, List<Wanted>> = "" to emptyList()
+}
+
 object Online {
+    @Volatile var imitation: Imitation? = null
+
     /** Pictures outside the screen are read again from the disk instead of being held in memory. */
     fun pictures() = coil3.SingletonImageLoader.setSafe { c -> coil3.ImageLoader.Builder(c).memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(24L * 1024 * 1024).build() }.crossfade(180).build() }
 
@@ -180,6 +190,7 @@ object Online {
 
     /** `kind` is one of music_songs, videos or playlists. */
     suspend fun search(text: String, kind: String, extras: Boolean = true): Results = withContext(Dispatchers.IO) {
+        imitation?.let { return@withContext it.search(text, kind) }
         try {
             val items: List<InfoItem> = SearchInfo.getInfo(yt, yt.searchQHFactory.fromQuery(text, listOf(kind), "")).relatedItems
             val hits = items.filterIsInstance<StreamInfoItem>().mapNotNull { it.hit() }.distinctBy { it.song.key }
@@ -358,7 +369,7 @@ object Online {
     }
 
     /** `kind` is track, album or playlist. Spotify only shows the first 100 songs of a list this way. */
-    suspend fun spotify(kind: String, id: String) = withContext(Dispatchers.IO) { parseSpotify(get("https://open.spotify.com/embed/$kind/$id".toHttpUrl())) }
+    suspend fun spotify(kind: String, id: String) = withContext(Dispatchers.IO) { imitation?.spotify(kind, id) ?: parseSpotify(get("https://open.spotify.com/embed/$kind/$id".toHttpUrl())) }
 
     /** Null when nothing matches: no song is better than a wrong one. Throws when YouTube could not be asked, so the caller can try again. */
     suspend fun matchOne(w: Wanted): Song? = withContext(Dispatchers.IO) {
