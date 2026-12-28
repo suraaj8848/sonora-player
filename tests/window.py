@@ -26,7 +26,7 @@ g = dict(re.findall(r'(\w+)=(-?\d+)', out('xdotool', 'getwindowgeometry', '--she
 print('window', L, T, W, H)
 def click(x, y): out('xdotool', 'mousemove', L + x, T + y, 'click', 1)
 def shot(n): subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'x11grab', '-video_size', f'{W}x{H}', '-i', f'{os.environ["DISPLAY"]}+{L},{T}', '-frames:v', '1', f'{HOME}/{n}.png'])
-click(110, 254); time.sleep(3); shot('1-downloads'); click(500, 399); ok('a song plays', until(lambda: status() == 'Playing')); time.sleep(2); shot('2-plays')
+click(110, 254); time.sleep(3); shot('1-downloads'); click(500, 452); ok('a song plays', until(lambda: status() == 'Playing')); time.sleep(2); shot('2-plays')
 
 # Shuffle, previous and play, filmed while somebody jumps around in the song.
 bw, bh = 148, 56
