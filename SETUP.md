@@ -73,7 +73,7 @@ Sonora looks for a new version once a day and shows **"Version … is ready"**. 
 
 - The phone asks once whether Sonora may install updates. Linux asks for your password, Windows for your permission.
 - A paired phone can also get the new version from the PC.
-- **Version 0.7.3 or older on a PC** cannot do this yet: install the newer file over the old one, one last time.
+- **Version 0.7.3 or older** cannot do this yet: install the newer file over the old one, one last time. Everything stays.
 
 **Don't uninstall first**, or your playlists on that device are gone.
 
