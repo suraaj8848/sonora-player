@@ -91,6 +91,8 @@ jobs:
           sudo apt-get update -q; sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 libglib2.0-bin pulseaudio pulseaudio-utils libgl1
           pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=silent rate=48000 channels=2"
           go() { xvfb-run -a -s "-screen 0 1280x840x24" dbus-run-session -- bash -c 'openbox & sleep 1; python3 tests/window.py "$1" /opt/sonora/bin/sonora' _ "$1"; }
+          # A server has no menu, but every desktop does.
+          sudo mkdir -p /usr/share/applications /usr/share/desktop-directories /etc/xdg/menus/applications-merged
           sudo apt-get install -yq ./deb/sonora_0.7.2_amd64.deb; echo "== 0.7.2, expected to fail"; go /tmp/old || true
           new=$(ls deb/*.deb | grep -v 0.7.2); echo "== $new"; sudo apt-get install -yq "./$new"; dpkg -V sonora; r=0; go /tmp/new || r=1
           mkdir pictures; for v in old new; do for f in /tmp/$v/*.png; do cp "$f" "pictures/$v-$(basename "$f")"; done; done; exit $r
