@@ -337,26 +337,54 @@ object Online {
         return null
     }
 
+    /** The page of a single song has no list, only the song. */
+    private fun JSONObject.findTrack(): JSONObject? {
+        if (optString("type") == "track" && optJSONArray("artists") != null) return this
+        for (k in keys()) (opt(k) as? JSONObject)?.findTrack()?.let { return it }
+        return null
+    }
+
     fun parseSpotify(html: String): Pair<String, List<Wanted>> {
         val json = Regex("<script id=\"__NEXT_DATA__\"[^>]*>(.*?)</script>", RegexOption.DOT_MATCHES_ALL).find(html)?.groupValues?.get(1) ?: throw IOException("Spotify page changed")
-        val list = JSONObject(json).findList() ?: throw ContentNotAvailableException("Private or missing playlist")
-        return list.optString("name").ifBlank { list.optString("title", "Spotify playlist") } to list.getJSONArray("trackList").objects()
+        val page = JSONObject(json)
+        fun JSONObject.called(other: String) = optString("name").ifBlank { optString("title", other) }
+        val list = page.findList() ?: page.findTrack()?.let { t ->
+            val title = t.called("")
+            if (title.isBlank()) throw ContentNotAvailableException("Song without a name")
+            return title to listOf(Wanted(title, t.getJSONArray("artists").objects().joinToString(", ") { it.optString("name") }, t.optLong("duration")))
+        } ?: throw ContentNotAvailableException("Private or missing playlist")
+        return list.called("Spotify playlist") to list.getJSONArray("trackList").objects()
             .map { Wanted(it.getString("title"), it.optString("subtitle").replace('\u00a0', ' '), it.optLong("duration")) }
     }
 
     /** `kind` is track, album or playlist. Spotify only shows the first 100 songs of a list this way. */
     suspend fun spotify(kind: String, id: String) = withContext(Dispatchers.IO) { parseSpotify(get("https://open.spotify.com/embed/$kind/$id".toHttpUrl())) }
 
-    fun closest(w: Wanted, found: List<Song>): Song? = found.take(5).withIndex()
-        .minByOrNull { (i, s) -> i * 3000L + if (w.durationMs > 0 && s.durationMs > 0) abs(w.durationMs - s.durationMs) else 0L }?.value
-
-    /** Null when nothing matches. Throws when YouTube could not be asked, so the caller can try again. */
-    suspend fun matchOne(w: Wanted): Song? = withContext(Dispatchers.IO) { closest(w, search("${w.title} ${w.artist}".trim(), "music_songs", extras = false).songs.map { it.song }) }
+    /** Null when nothing matches: no song is better than a wrong one. Throws when YouTube could not be asked, so the caller can try again. */
+    suspend fun matchOne(w: Wanted): Song? = withContext(Dispatchers.IO) {
+        var best: Match.Scored? = null
+        var answered = false
+        var problem: Exception? = null
+        for ((text, kind) in Match.questions(w)) {
+            val found = try { search(text, kind, extras = false).songs.map { it.song } } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                problem = e
+                if (offline(e) || limited) break else continue
+            }
+            answered = true
+            best = listOfNotNull(best, Match.best(w, found, video = kind != "music_songs")).maxByOrNull { it.points }
+            if (best != null && best.points >= Match.enough(kind)) break
+        }
+        val p = problem
+        // "Not found" is remembered, so it must not be said after a question that got no answer.
+        if (best == null && p != null && (!answered || offline(p) || limited)) throw p
+        best?.song
+    }
 
     /** Copies of a song that may stand in for it, best first. */
     suspend fun others(w: Wanted): List<Song> = withContext(Dispatchers.IO) {
         val found = search("${w.title} ${w.artist}".trim(), "music_songs", extras = false).songs.map { it.song }
-        listOfNotNull(closest(w, found)) + found.take(8)
+        listOfNotNull(Match.best(w, found)?.song) + found.take(8)
     }
 
     /** Null when SponsorBlock knows nothing about any of these videos. */

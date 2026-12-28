@@ -21,8 +21,8 @@ android {
         applicationId = "app.sonora.player"
         minSdk = 26
         targetSdk = 37
-        versionCode = (findProperty("code") as String?)?.toInt() ?: 11
-        versionName = (findProperty("appVersion") as String?) ?: "0.7.2"
+        versionCode = (findProperty("code") as String?)?.toInt() ?: 12
+        versionName = (findProperty("appVersion") as String?) ?: "0.7.3"
         buildConfigField("String", "CLOUD_URL", setting("cloudUrl"))
         buildConfigField("String", "CLOUD_KEY", setting("cloudKey"))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.3 (not released yet)
+- Spotify playlists: songs are no longer swapped for others. Title and artist now decide, not only the length. Songs that cannot be found are listed as missing instead
+- The link of a single Spotify song now works and shows the song
+
 ## 0.7.2 (27 December 2026)
 - Windows: the phone finds the PC every time. Before, Windows took five seconds to answer, and the phone had often given up by then
 - The phone looks for the PC more often and waits longer for it

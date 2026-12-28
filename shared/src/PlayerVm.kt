@@ -454,6 +454,10 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
                     "video" -> Search.Found(Sheet(listOf(Shelf("", "loose", null, listOf(Music.tile(Online.song(value)))))))
                     "playlist", "page" -> { if (look === l && place == null) follow(Ref(if (what == "page") value else "VL$value")); Search.Idle }
                     "unsupported" -> Search.Failed("That link is not supported. Use a YouTube, YouTube Music or Spotify link.")
+                    // One song needs no playlist: it is shown like a found song.
+                    "spotify-track" -> Online.spotify("track", value).second.firstOrNull()?.let { w ->
+                        Online.matchOne(w)?.let { Search.Found(Sheet(listOf(Shelf("", "loose", null, listOf(Music.tile(it)))))) } ?: Search.Failed("“${w.title}” by ${w.artist} was not found on YouTube Music.")
+                    } ?: Search.Failed("This song is not available.")
                     else -> Search.Spotify(what, value)
                 }
             } catch (e: Exception) {
