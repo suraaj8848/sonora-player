@@ -376,7 +376,7 @@ fun NameDialog(title: String, initial: String, close: () -> Unit, save: (String)
     AlertDialog(close, { TextButton(::done, enabled = name.text.isNotBlank()) { Text("Save") } }, title = { Text(title) },
         dismissButton = { TextButton(close) { Text("Cancel") } },
         text = {
-            OutlinedTextField(name, { if (it.text.length <= 100) name = it }, Modifier.focusRequester(field), singleLine = true, label = { Text("Name") },
+            OutlinedTextField(name, { if (it.text.length <= 100) name = it }, Modifier.focusRequester(field).typing(), singleLine = true, label = { Text("Name") },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }))
         })
 }
@@ -575,7 +575,7 @@ private fun MiniPlayer(vm: PlayerVm, wide: Boolean, open: () -> Unit) {
             IconButton(vm::toggleShuffle) { Icon(Icons.Default.Shuffle, "Shuffle", tint = if (vm.now.shuffle) MaterialTheme.colorScheme.primary else LocalContentColor.current) }
             IconButton(vm::previous) { Icon(Icons.Default.SkipPrevious, "Previous") }
         }
-        if (vm.now.loading) CircularProgressIndicator(Modifier.size(24.dp)) else if (wide) FilledIconButton(vm::toggle, colors = IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface)) { Icon(if (vm.now.playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (vm.now.playing) "Pause" else "Play") } else IconButton(vm::toggle) { Icon(if (vm.now.playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (vm.now.playing) "Pause" else "Play") }
+        if (wide) FilledIconButton(vm::toggle, colors = IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface)) { PlayIcon(vm.now) } else IconButton(vm::toggle) { PlayIcon(vm.now) }
         IconButton(vm::next) { Icon(Icons.Default.SkipNext, "Next") }
         if (wide) {
             vm.byKey[m.key]?.takeIf { it.online }?.let { Heart(vm, it); DownloadButton(vm, it) }
@@ -612,7 +612,7 @@ fun Seek(vm: PlayerVm) {
     val length = vm.duration
     val total = length.coerceAtLeast(1)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(time(drag?.let { (it * total).toLong() } ?: pos), style = MaterialTheme.typography.bodySmall)
+        SteadyTime(time(drag?.let { (it * total).toLong() } ?: pos), time(length))
         Bar(drag ?: if (length > 0) (pos.toFloat() / total).coerceIn(0f, 1f) else 0f, { drag = it }, Modifier.weight(1f).padding(horizontal = 8.dp), enabled = length > 0, done = {
             drag?.let { pos = (it * total).toLong(); vm.seek(pos) }
             drag = null
@@ -725,7 +725,7 @@ private fun NowPlaying(vm: PlayerVm, close: (() -> Unit)? = null) {
                     Stay(n.shuffle, Icons.Default.Shuffle, "Shuffle", vm::toggleShuffle)
                     IconButton(vm::previous) { Icon(Icons.Default.SkipPrevious, "Previous", Modifier.size(38.dp)) }
                     if (long) Jump(Icons.Default.Replay, "15", "15 seconds back", vm::back15)
-                    FilledIconButton(vm::toggle, Modifier.size(72.dp)) { if (n.loading) CircularProgressIndicator(Modifier.size(32.dp), LocalContentColor.current) else Icon(if (n.playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (n.playing) "Pause" else "Play", Modifier.size(40.dp)) }
+                    FilledIconButton(vm::toggle, Modifier.size(72.dp)) { PlayIcon(n, 40.dp) }
                     if (long) Jump(Icons.Default.Refresh, "30", "30 seconds forward", vm::on30)
                     IconButton(vm::next) { Icon(Icons.Default.SkipNext, "Next", Modifier.size(38.dp)) }
                     Stay(n.repeat != Repeat.OFF, if (n.repeat == Repeat.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, "Repeat", vm::cycleRepeat)

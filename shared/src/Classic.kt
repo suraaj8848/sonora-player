@@ -33,7 +33,7 @@ fun ClassicMini(vm: PlayerVm, wide: Boolean, open: () -> Unit) {
                 IconButton(vm::toggleShuffle) { Icon(Icons.Default.Shuffle, "Shuffle", tint = if (vm.now.shuffle) MaterialTheme.colorScheme.primary else LocalContentColor.current) }
                 IconButton(vm::previous) { Icon(Icons.Default.SkipPrevious, "Previous") }
             }
-            if (vm.now.loading) CircularProgressIndicator(Modifier.size(24.dp)) else IconButton(vm::toggle) { Icon(if (vm.now.playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (vm.now.playing) "Pause" else "Play") }
+            IconButton(vm::toggle) { PlayIcon(vm.now) }
             IconButton(vm::next) { Icon(Icons.Default.SkipNext, "Next") }
             if (wide) {
                 vm.byKey[m.key]?.takeIf { it.online }?.let { Heart(vm, it); DownloadButton(vm, it) }
@@ -76,7 +76,7 @@ fun ClassicPlayer(vm: PlayerVm, top: androidx.compose.ui.unit.Dp = 0.dp, close: 
                 IconButton(vm::toggleShuffle) { Icon(Icons.Default.Shuffle, "Shuffle", tint = if (n.shuffle) tint else LocalContentColor.current) }
                 IconButton(vm::previous) { Icon(Icons.Default.SkipPrevious, "Previous", Modifier.size(36.dp)) }
                 if (long) Jump(Icons.Default.Replay, "15", "15 seconds back", vm::back15)
-                FilledIconButton(vm::toggle, Modifier.size(64.dp), colors = IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface)) { if (n.loading) CircularProgressIndicator(Modifier.size(32.dp), LocalContentColor.current) else Icon(if (n.playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (n.playing) "Pause" else "Play", Modifier.size(38.dp)) }
+                FilledIconButton(vm::toggle, Modifier.size(64.dp), colors = IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface)) { PlayIcon(n, 38.dp) }
                 if (long) Jump(Icons.Default.Refresh, "30", "30 seconds forward", vm::on30)
                 IconButton(vm::next) { Icon(Icons.Default.SkipNext, "Next", Modifier.size(36.dp)) }
                 IconButton(vm::cycleRepeat) {

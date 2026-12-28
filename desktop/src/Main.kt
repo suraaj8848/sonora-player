@@ -121,7 +121,7 @@ fun main(args: Array<String>) {
             // Windows already sends these to its media controls, and pressing pause twice changes nothing.
             if (windows && (e.key == Key.MediaPlayPause || e.key == Key.MediaNext || e.key == Key.MediaPrevious)) return@Window false
             when {
-                e.key == Key.Spacebar || e.key == Key.MediaPlayPause -> vm.toggle()
+                e.key == Key.Spacebar && !Typing.on || e.key == Key.MediaPlayPause -> vm.toggle()
                 e.key == Key.MediaNext || e.isCtrlPressed && e.key == Key.DirectionRight -> vm.next()
                 e.key == Key.MediaPrevious || e.isCtrlPressed && e.key == Key.DirectionLeft -> vm.previous()
                 e.isCtrlPressed && e.key == Key.DirectionUp -> engine.volume(engine.volume.value + 5)
@@ -146,7 +146,7 @@ fun main(args: Array<String>) {
                 focused.collectLatest { if (!it) { delay(20_000); coil3.SingletonImageLoader.get(coil3.PlatformContext.INSTANCE).memoryCache?.clear(); System.gc() } }
             }
             LaunchedEffect(wake) { if (wake > 0) { window.isMinimized = false; this@Window.window.toFront(); this@Window.window.requestFocus() } }
-            CompositionLocalProvider(LocalBack provides back) { AppTheme(vm.accent, vm.mode, vm.style) { NativeFrame(this@Window.window); Framed { Zoomed(Bar.HEIGHT.dp) { Root(vm, Access(true, {}, {}), link) { link = null } } } } }
+            CompositionLocalProvider(LocalBack provides back) { AppTheme(vm.accent, vm.mode, vm.style) { NativeFrame(this@Window.window); Framed { LeavesFields { Zoomed(Bar.HEIGHT.dp) { Root(vm, Access(true, {}, {}), link) { link = null } } } } } }
         }
     }
     Tray.end()

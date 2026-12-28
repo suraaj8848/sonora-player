@@ -2,6 +2,8 @@
 package app.sonora.player
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.getOrNull
@@ -31,7 +33,7 @@ class UiTest {
         javax.swing.SwingUtilities.invokeAndWait { vm = PlayerVm(scope, engine) }
         // The player ticks all the time, so the test must not wait for the screens to stand still.
         mainClock.autoAdvance = false
-        setContent { CompositionLocalProvider(LocalBack provides ways) { AppTheme(vm.accent, vm.mode, vm.style) { Framed { Zoomed(Bar.HEIGHT.dp) { Root(vm, Access(true, {}, {}), null) {} } } } } }
+        setContent { CompositionLocalProvider(LocalBack provides ways) { AppTheme(vm.accent, vm.mode, vm.style) { Framed { LeavesFields { Zoomed(Bar.HEIGHT.dp) { Root(vm, Access(true, {}, {}), null) {} } } } } } }
         // The other test classes share this library, in any order.
         try { test(vm) } finally { engine.pause(); engine.close(); tone.delete(); Db.get().run { playlists().forEach { deletePlaylist(it.id) }; emptyTrash(Long.MAX_VALUE) } }
     }
@@ -502,6 +504,44 @@ class UiTest {
         val csv = "Track Name,Artist Name(s),Duration (ms)\n\"Get Lucky\",\"Daft Punk\",369626\nTake On Me,a-ha,225280\n"
         vm.importFile(PickedFile("My_export.csv") { csv.byteInputStream() }, false)
         wait("import", 60) { vm.playlists.find { it.name == "My export" }?.keys?.size == 2 }
+    }
+
+    /** Reported by the owner: with every click on the bar, the row below twitched for a tenth of a second. */
+    @Test fun jumpingInASongMovesNothing() = app(1180, 760) { vm ->
+        tap("Downloads"); tap("Local tone"); wait("plays") { vm.now.playing }
+        fun places() = listOf("Previous", "Next", "Shuffle").map { n -> onAllNodes(hasContentDescription(n)).onFirst().fetchSemanticsNode().boundsInRoot }
+        repeat(10) { step() }; val before = places()
+        for (at in listOf(12_000L, 3_000L, 21_000L, 500L, 15_000L)) {
+            vm.seek(at)
+            repeat(25) { mainClock.advanceTimeBy(16); Thread.sleep(8); assertEquals("after a jump to $at, loading ${vm.now.loading}", before, places()) }
+        }
+        wait("still plays") { vm.now.playing }
+    }
+
+    /** The circle comes only when loading takes long, and the button keeps its size. */
+    @Test fun thePlayButtonDoesNotFlicker() = runDesktopComposeUiTest(300, 200) {
+        var n by androidx.compose.runtime.mutableStateOf(Playback(playing = true))
+        mainClock.autoAdvance = false
+        setContent { androidx.compose.material3.MaterialTheme { androidx.compose.foundation.layout.Row { PlayIcon(n); androidx.compose.material3.Text("beside") } } }
+        fun beside() = onNodeWithText("beside").fetchSemanticsNode().boundsInRoot
+        mainClock.advanceTimeBy(100); val before = beside()
+        n = Playback(loading = true); mainClock.advanceTimeBy(200)
+        onNodeWithContentDescription("Pause").assertExists(); assertEquals(before, beside())
+        mainClock.advanceTimeBy(500); onNodeWithContentDescription("Pause").assertDoesNotExist(); assertEquals(before, beside())
+        n = Playback(playing = true); mainClock.advanceTimeBy(100); onNodeWithContentDescription("Pause").assertExists()
+        n = Playback(); mainClock.advanceTimeBy(100); onNodeWithContentDescription("Play").assertExists(); assertEquals(before, beside())
+    }
+
+    /** Reported by the owner: a space in the search box also paused the music. */
+    @Test fun theSpaceBarKnowsWhenSomebodyWrites() = app(1180, 760) { vm ->
+        repeat(10) { step() }; assertTrue("nobody writes at the start", !Typing.on)
+        fun box() = onAllNodes(hasSetTextAction()).onFirst()
+        box().performClick(); repeat(5) { step() }; assertTrue("in the search box", Typing.on)
+        box().performTextInput("two words"); repeat(5) { step() }; assertTrue("while writing", Typing.on)
+        tap("Library"); repeat(5) { step() }; assertTrue("after a click elsewhere", !Typing.on); assertEquals("the click still works", Tab.Library, vm.tab)
+        vm.createPlaylist("Space"); wait("made") { vm.playlists.any { it.name == "Space" } }
+        tap("Space"); tap("More options for Space"); tap("Rename"); wait("in the dialog") { Typing.on }
+        tap("Cancel"); wait("the dialog is gone") { !Typing.on }
     }
 
     @Test fun narrowWindowLooksLikeThePhone() = app(430, 900) { vm -> if (net) { wait("home", 30) { vm.pages[Music.HOME] is Load.Ready }; repeat(80) { step() }; picture("narrow-home") }; tap("Downloads"); see("Local tone"); tap("Local tone"); wait("plays") { vm.now.playing }; repeat(5) { step() }; picture("narrow"); tap("Settings"); see("Colour"); tap("Equalizer"); see("Preamp"); tap("Library"); see("Liked songs"); repeat(20) { step() }; picture("narrow-library") }

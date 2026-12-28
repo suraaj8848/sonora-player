@@ -43,7 +43,7 @@ fun SearchBox(text: String, type: (String) -> Unit, hint: String, modifier: Modi
     // Focus alone means nothing: with a keyboard attached, Android gives it to the first field by itself.
     LaunchedEffect(touches) { touches.interactions.collect { if (it is androidx.compose.foundation.interaction.PressInteraction.Press) act() } }
     val c = MaterialTheme.colorScheme
-    TextField(text, type, modifier, interactionSource = touches, singleLine = true, shape = androidx.compose.foundation.shape.CircleShape, placeholder = { Line(hint) }, leadingIcon = { Icon(Icons.Default.Search, null) },
+    TextField(text, type, modifier.typing(), interactionSource = touches, singleLine = true, shape = androidx.compose.foundation.shape.CircleShape, placeholder = { Line(hint) }, leadingIcon = { Icon(Icons.Default.Search, null) },
         trailingIcon = { if (text.isNotEmpty()) IconButton({ type("") }) { Icon(Icons.Default.Close, "Clear") } },
         colors = TextFieldDefaults.colors(focusedContainerColor = soft(true), unfocusedContainerColor = soft(), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { done() }))
@@ -134,7 +134,7 @@ fun OnlineSettings(vm: PlayerVm) {
     Panel { Column(Modifier.padding(16.dp, 8.dp)) {
         Text("YouTube API key", style = MaterialTheme.typography.titleMedium)
         Text(if (saved == true) "A key is saved, ${Platform.keyStorage}." else "Optional. Adds views and channel pictures to song results, and a backup search.", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(key, { key = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Paste key") }, visualTransformation = PasswordVisualTransformation(),
+        OutlinedTextField(key, { key = it.trim() }, Modifier.fillMaxWidth().typing(), singleLine = true, label = { Text("Paste key") }, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done, keyboardType = androidx.compose.ui.text.input.KeyboardType.Password))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({

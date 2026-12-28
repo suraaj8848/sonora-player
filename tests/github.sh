@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# The PC tests on GitHub, a few at a time, each with its own library. Sound goes to a silent output.
+# The parts called net-* need YouTube, which often refuses GitHub's computers. Their problems are shown but do not count.
+set -uo pipefail
+cd "$(dirname "$0")/.."; ROOT=$PWD; OUT=$ROOT/desktop/build/pc-tests; rm -rf "$OUT"; mkdir -p "$OUT"
+pulseaudio --kill 2>/dev/null; pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=silent rate=48000 channels=2"
+pactl set-default-sink silent; pactl info | grep Default
+part() {
+    local name=$1; shift
+    ( cd desktop; export SONORA_HOME=$OUT/$name.home SONORA_BIND=127.0.0.1 SONORA_ADDRESS=127.0.0.1 SONORA_RESOURCES=$ROOT/desktop/resources/linux-x64; mkdir -p "$SONORA_HOME"
+      timeout 500 "$JAVA_HOME/bin/java" -Xmx1g -Djava.awt.headless=true -Dkotlinx.coroutines.test.default_timeout=3m -cp "$(cat build/test-classpath.txt)" app.sonora.player.Run "$@" ) > "$OUT/$name.log" 2>&1
+}
+part match MatchTest & part library LibraryTest & part sync SyncTest & wait
+# These measure sound or use the same ports, so they run alone.
+part link LinkTest; part sound SoundTest
+part player PlayerTest#a_readsMusicFolderWithTags PlayerTest#b_playsPausesSeeksAndLosesNothing PlayerTest#c_goesThroughTheQueueWithoutAGap PlayerTest#d_equalizerVolumeSpeedAndPitchChangeTheSound PlayerTest#e_queueControls PlayerTest#f_badFilesAreSkippedAndABadQueueEnds PlayerTest#g_remembersTheQueue
+part new UiTest#jumpingInASongMovesNothing UiTest#thePlayButtonDoesNotFlicker UiTest#theSpaceBarKnowsWhenSomebodyWrites
+part screens-1 UiTest#localMusicPlaylistsEqualizerAndThemes & part screens-2 UiTest#listsAndDownloadControls & wait
+part themes-pc UiTest#themesOnThePc UiTest#moreThemesOnThePc & part themes-phone UiTest#themesOnThePhone UiTest#moreThemesOnThePhone & wait
+part panels UiTest#sidebarCanBeDragged UiTest#bothPanelsCanBeDragged UiTest#bothPanelsCanBeDraggedInMoreThemes UiTest#panelsWithZoom & part zoom UiTest#zoomWithTheKeyboard UiTest#magnifyingGlass UiTest#aFloodOfFingers UiTest#wildFingers UiTest#aSwipeKeepsItsDirection & wait
+part back UiTest#backGoesOneStepAtATime
+part net-spotify SpotifyLiveTest & part net-key ApiKeyTest & wait
+part net-links UiTest#linksLongListsAndImports & part net-search UiTest#searchPlayVideoLyricsAndDownload & wait
+( timeout 600 python3 tests/wifi.py; echo "wifi ended with $?" ) > "$OUT/wifi.log" 2>&1
+grep -hE "^(ok  |FAIL|NOT RUN|ran |PASS|wifi ended|LIST|LIVE)" "$OUT"/*.log | cut -c1-330
+bad=0
+for l in "$OUT"/*.log; do n=$(basename "$l" .log); [[ $n == wifi ]] && { grep -q "wifi ended with 0" "$l" || { echo "PROBLEM wifi"; tail -8 "$l"; bad=1; }; continue; }
+    grep -q "^ran .*bad 0" "$l" && continue; echo "PROBLEM $n"; tail -12 "$l" | cut -c1-300; [[ $n == net-* ]] || bad=1; done
+exit $bad
