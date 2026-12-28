@@ -548,7 +548,7 @@ private fun SettingsScreen(vm: PlayerVm) {
         }
         Panel { SyncSettings() }
         OnlineSettings(vm)
-        Panel { DeviceSettings(vm); ListItem({ Text("Rescan music") }, Modifier.clickable { vm.refresh() }, supportingContent = { Text("${vm.songs.size} songs found") }, leadingContent = { Icon(Icons.Default.Refresh, null) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent)) }
+        Panel { DeviceSettings(vm); ListItem({ Text("Rescan music") }, Modifier.clickable { vm.refresh() }, supportingContent = { Text("${songs(vm.songs.size)} found") }, leadingContent = { Icon(Icons.Default.Refresh, null) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent)) }
         Panel { BackupSettings(vm) }
         Panel { UpdateSettings() }
     }

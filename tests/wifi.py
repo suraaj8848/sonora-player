@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Phone and PC link code on a private virtual network. Needs no root: everything happens inside `unshare`.
-Run: ./tests/wifi.py   (after: gradle :desktop:testClasspath)"""
+Run: ./tests/wifi.py   (after: gradle :desktop:testClasspath)
+To let one side be another version, give its class path in CP_pc or CP_phone, and its folder of engines in RES_pc or RES_phone."""
 import json, os, random, shutil, subprocess, sys, tempfile, time
 
 if os.environ.get('INSIDE') != '1':
     os.execvpe('unshare', ['unshare', '-Urn', sys.executable, os.path.abspath(__file__)] + sys.argv[1:], {**os.environ, 'INSIDE': '1'})
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CP = open(f'{ROOT}/desktop/build/test-classpath.txt').read()
-JAVA = os.path.expanduser('~/Android/jdk-21/bin/java')
+CP = {r: os.environ.get('CP_' + r) or open(f'{ROOT}/desktop/build/test-classpath.txt').read() for r in ('pc', 'phone')}
+JAVA = next((j for j in [os.path.expanduser('~/Android/jdk-21/bin/java')] if os.path.exists(j)), 'java')
 HOME = tempfile.mkdtemp(prefix='sonora-wifi-')
 bad = 0
 
@@ -21,8 +22,8 @@ def ok(name, good, info=''):
 class Side:
     def __init__(self, role): self.role = role; self.start()
     def start(self):
-        env = {**os.environ, 'SONORA_HOME': f'{HOME}/{self.role}', 'SONORA_NAME': 'Test ' + self.role, 'SONORA_RESOURCES': f'{ROOT}/desktop/resources/linux-x64'}
-        cmd = [JAVA, '-Xmx256m', '-Djava.awt.headless=true', '-cp', CP, 'app.sonora.player.Harness', self.role]
+        env = {**os.environ, 'SONORA_HOME': f'{HOME}/{self.role}', 'SONORA_NAME': 'Test ' + self.role, 'SONORA_RESOURCES': os.environ.get('RES_' + self.role) or f'{ROOT}/desktop/resources/linux-x64'}
+        cmd = [JAVA, '-Xmx256m', '-Djava.awt.headless=true', '-cp', CP[self.role], 'app.sonora.player.Harness', self.role]
         if self.role == 'phone': cmd = ['nsenter', f'--net=/proc/{NS.pid}/ns/net'] + cmd
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(f'{HOME}/{self.role}.log', 'a'), text=True, bufsize=1, env=env)
         while self.p.stdout.readline().strip() != 'ready':
