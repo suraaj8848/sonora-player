@@ -8,7 +8,7 @@ All three versions are built on Linux. No Windows is needed.
 | All | JDK 21 in `~/Android/jdk-21`, Gradle 9.9.4 in `~/Android/gradle-9.9.4`, Android SDK in `~/Android/Sdk`, Rust, about 6 GB of free memory |
 | Android | NDK 30.0.16248370, `cargo-ndk`, Rust targets `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` |
 | Linux | `dpkg-dev`, `fakeroot`, `binutils`, `ffmpeg`, `python3` |
-| Windows | `gcc-mingw-w64-x86-64-win32`, `nsis`, Rust target `x86_64-pc-windows-gnu` |
+| Windows | `gcc-mingw-w64-x86-64-win32` with binutils 2.47 or newer (or `KALI=1`, which takes them from a container), `nsis`, Rust target `x86_64-pc-windows-gnu` |
 
 ## Build
 ```

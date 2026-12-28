@@ -34,8 +34,10 @@ film = subprocess.Popen(['ffmpeg', '-v', 'error', '-f', 'x11grab', '-draw_mouse'
 time.sleep(1.5)
 for x in (450, 640, 500, 690, 420, 600, 470, 660): click(x, H - 30); time.sleep(.75)
 film.wait(); raw = open(HOME + '/bar.raw', 'rb').read(); n = bw * bh; frames = [raw[i:i + n] for i in range(0, len(raw) - n + 1, n)]
+# On a slow computer a jump takes long enough for the circle in the play button. That may turn; what lies beside it may not move.
+beside = lambda f: b''.join(f[y * bw:y * bw + 95] for y in range(bh)); circle = sum(1 for f in frames if f != frames[0]); frames = [beside(f) for f in frames]
 still = max(set(frames), key=frames.count); moved = [i for i, f in enumerate(frames) if sum(abs(a - b) > 40 for a, b in zip(f, still)) > 60] if len(set(frames)) > 1 else []
-ok('the buttons stand still while jumping in the song', not moved, f'{len(moved)} of {len(frames)} pictures differ'); ok('it still plays', until(lambda: status() == 'Playing', 5)); shot('3-after-jumps')
+ok('the buttons stand still while jumping in the song', not moved, f'{len(moved)} of {len(frames)} pictures differ, {circle} with the play button'); ok('it still plays', until(lambda: status() == 'Playing', 5)); shot('3-after-jumps')
 
 seen = []; run = True
 def watch():

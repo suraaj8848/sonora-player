@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Windows installer, here on Linux: windows/build.sh 0.7.0 9   (run by ../build.sh)
-# Needs the packages gcc-mingw-w64-x86-64-win32 and nsis, and the Rust target x86_64-pc-windows-gnu.
+# Needs the packages gcc-mingw-w64-x86-64-win32 (with binutils 2.47 or newer) and nsis, and the Rust target x86_64-pc-windows-gnu.
 # Java, ffmpeg, Python and Node for Windows are downloaded once into $PARTS and checked against the sums below.
 set -euo pipefail
 cd "$(dirname "$0")/.."; ROOT=$PWD; V=$1; CODE=$2
@@ -13,9 +13,24 @@ part ffmpeg.zip 3143029e8494062eca050446b27ad2d96830c6449fb54cc1fcf7b7691034260a
 part python.zip 52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964 https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip
 part node.exe b1ace379282a421fdd144e7b4b6870bec23daba268f8919e3405b307d7c5500e https://nodejs.org/dist/v26.15.1/win-x64/node.exe
 
-(cd android/native && cargo build -q --release --target $T) & a=$!
-(cd windows/launcher && SONORA_VERSION=$V cargo build -q --release --target $T) & b=$!
-wait $a; wait $b
+# What links for Windows has to be new. With the tools of Ubuntu 24.04 (binutils 2.41, GCC 13) Sonora.exe crashes before its first line.
+# KALI=1 takes them from a container instead of this computer. It has its own target folder, because its helpers do not run outside.
+W=target; make='set -e; (cd android/native && cargo build -q --release --target $T) & a=$!; (cd windows/launcher && cargo build -q --release --target $T) & b=$!; wait $a; wait $b'
+if [ -z "${KALI:-}" ]; then T=$T SONORA_VERSION=$V bash -c "$make"
+else
+    W=target/kali; R=$(rustup show home); C=${CARGO_HOME:-$HOME/.cargo}
+    docker run --rm -v "$ROOT:$ROOT" -v "$C:$C" -v "$R:$R" -w "$ROOT" -e "PATH=$C/bin:/usr/sbin:/usr/bin:/sbin:/bin" -e "CARGO_HOME=$C" -e "RUSTUP_HOME=$R" -e CARGO_TARGET_DIR=$W -e T=$T -e "SONORA_VERSION=$V" \
+        -e "ME=$(id -u):$(id -g)" -e "make=$make" -e "C=$C" docker.io/kalilinux/kali-rolling bash -c '
+        for i in 1 2 3; do apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates gcc libc6-dev gcc-mingw-w64-x86-64-win32 && break; sleep 10; done > /tmp/apt.log 2>&1 || { tail -20 /tmp/apt.log; exit 1; }
+        x86_64-w64-mingw32-ld --version | head -1; x86_64-w64-mingw32-gcc --version | head -1
+        bash -c "$make"; r=$?; chown -R "$ME" android/native/target windows/launcher/target "$C/registry"; exit $r'
+fi
+python3 -I - windows/launcher/$W/$T/release/Sonora.exe android/native/$W/$T/release/music_jni.dll <<'PY'
+import struct, sys
+for f in sys.argv[1:]:
+    d = open(f, 'rb').read(); o = struct.unpack_from('<I', d, 0x3c)[0] + 24
+    if (d[o + 2], d[o + 3]) < (2, 47): sys.exit(f"{f} was linked by binutils {d[o + 2]}.{d[o + 3]}. It would crash on Windows. Use KALI=1.")
+PY
 "$HOME/Android/gradle-9.9.4/bin/gradle" -q -p android --console=plain "-PappVersion=$V" "-Pcode=$CODE" :desktop:windowsFiles
 
 rm -rf "$S"; mkdir -p "$S"/{app,resources/tools,resources/python}
@@ -49,9 +64,9 @@ PY
     --add-modules java.base,java.desktop,java.instrument,java.logging,java.management,java.naming,java.sql,jdk.crypto.ec,jdk.crypto.mscapi,jdk.httpserver,jdk.security.auth,jdk.unsupported
 rm -rf "$S/jmods"
 cp "$PARTS/node.exe" "$S/resources/tools/node.exe"
-cp android/native/target/$T/release/music_jni.dll "$S/resources/"
+cp android/native/$W/$T/release/music_jni.dll "$S/resources/"
 cp -r desktop/resources/linux-x64/phone "$S/resources/phone"
-cp windows/launcher/target/$T/release/Sonora.exe "$S/"
+cp windows/launcher/$W/$T/release/Sonora.exe "$S/"
 { cat windows/options.txt; echo "-Dsonora.version=$V"; echo "-Dsonora.code=$CODE"; } > "$S/app/options.txt"
 cp windows/launcher/sonora.ico "$S/"
 [ ! -f windows/classes.txt ] || cp windows/classes.txt "$S/app/"
