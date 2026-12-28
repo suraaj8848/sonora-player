@@ -658,7 +658,6 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
     private var daily: Job? = null
     /** What is made once a day: mixes, and a look at what saved artists released. */
     fun daily() {
-        Versions.daily()
         if (daily?.isActive == true) return
         daily = scope.launch {
             mixes = withContext(Dispatchers.IO) { Mixes.kept() }
@@ -857,6 +856,8 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
     init {
         scope.launch { engine.state.collect { val was = now; now = it; remember(was, it); goOn(was, it) } }
         scope.launch { Downloads.changed.collect { reloadAll() } }
+        // Sonora may run for days, so the look for a new version does not wait for a page to open. It asks once a day, and after an hour again when there was no internet.
+        scope.launch { while (true) { delay(4_000); Versions.daily(); delay(3_600_000) } }
     }
 }
 
