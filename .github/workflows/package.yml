@@ -35,7 +35,7 @@ jobs:
           rustup update stable --no-self-update; rustup default stable
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android x86_64-pc-windows-gnu
           cargo install cargo-ndk --version 4.1.2 --locked
-          sudo apt-get update -q; sudo apt-get install -yq ffmpeg fakeroot nsis gcc-mingw-w64-x86-64-win32
+          sudo apt-get update -q; sudo apt-get install -yq ffmpeg fakeroot nsis
       - id: v
         run: |
           echo "v=$(grep -oP 'appVersion.*\?: "\K[0-9.]+' desktop/build.gradle.kts)" >> "$GITHUB_OUTPUT"
@@ -53,7 +53,7 @@ jobs:
           done
           python3 -c 'import json,sys; v,c=sys.argv[1:]; json.dump({"elements":[{"versionCode":int(c),"versionName":v,"outputFile":f,"filters":[{"value":a}]} for f,a in (("arm64.apk","arm64-v8a"),("arm.apk","armeabi-v7a"))]}, open("output-metadata.json","w"))' "$V" "$CODE"
       - name: Build
-        run: SIGNED=$PWD/signed env -u ANDROID_SDK_ROOT ./build.sh "${{ steps.v.outputs.v }}" "${{ steps.v.outputs.code }}"
+        run: KALI=1 SIGNED=$PWD/signed env -u ANDROID_SDK_ROOT ./build.sh "${{ steps.v.outputs.v }}" "${{ steps.v.outputs.code }}"
       - name: Windows tests
         run: env -u ANDROID_SDK_ROOT ./build.sh gradle :desktop:windowsTests
       - name: Into the draft

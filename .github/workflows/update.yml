@@ -8,7 +8,7 @@ permissions:
   contents: read
   actions: read
 env:
-  OLD_RUN: "52397624730"
+  OLD_RUN: "52402258800"
 jobs:
   pc:
     runs-on: ubuntu-24.04
@@ -34,7 +34,7 @@ jobs:
           rustup update stable --no-self-update > /dev/null; rustup default stable; rustup target add x86_64-pc-windows-gnu
           # The phone app inside the packages is only a stand-in here, so its engine is not needed.
           mkdir -p ~/shim; printf '#!/bin/sh\nexit 0\n' > ~/shim/cargo-ndk; chmod +x ~/shim/cargo-ndk; cp ~/shim/cargo-ndk ~/.cargo/bin/cargo-ndk
-          sudo apt-get update -q > /dev/null; sudo apt-get install -yq ffmpeg fakeroot nsis gcc-mingw-w64-x86-64-win32 > /dev/null
+          sudo apt-get update -q > /dev/null; sudo apt-get install -yq ffmpeg fakeroot nsis > /dev/null
       - name: Two versions, and imitated releases
         run: |
           set -e
@@ -43,7 +43,7 @@ jobs:
           for x in "$V $C" "$N 99"; do set -- $x
             rm -rf signed; mkdir signed; head -c 3000 /dev/urandom > signed/a.apk; cp signed/a.apk signed/b.apk
             echo "{\"elements\":[{\"versionCode\":$2,\"versionName\":\"$1\",\"outputFile\":\"a.apk\",\"filters\":[{\"value\":\"arm64-v8a\"}]},{\"versionCode\":$2,\"versionName\":\"$1\",\"outputFile\":\"b.apk\",\"filters\":[{\"value\":\"armeabi-v7a\"}]}]}" > signed/output-metadata.json
-            FAST=1 SIGNED=$PWD/signed env -u ANDROID_SDK_ROOT ./build.sh "$1" "$2"
+            KALI=1 FAST=1 SIGNED=$PWD/signed env -u ANDROID_SDK_ROOT ./build.sh "$1" "$2"
           done
           mkdir -p give/linux give/windows; cp "out/sonora_${V}_amd64.deb" give/linux/new.deb; cp "out/Sonora-$V-windows.exe" give/windows/new.exe
           for s in linux windows; do f=$([ $s = linux ] && echo "out/sonora_${N}_amd64.deb" || echo "out/Sonora-$N-windows.exe")
@@ -64,7 +64,7 @@ jobs:
         with: { name: update-linux, path: give }
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh run download $OLD_RUN -n linux -D old; sudo apt-get update -q > /dev/null; sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 libglib2.0-bin pulseaudio pulseaudio-utils libgl1 policykit-1 > /dev/null || sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 pulseaudio pulseaudio-utils libgl1 polkitd pkexec > /dev/null
+          for i in $(seq 1 60); do gh run download $OLD_RUN -n linux -D old && break; sleep 20; done; sudo apt-get update -q > /dev/null; sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 libglib2.0-bin pulseaudio pulseaudio-utils libgl1 policykit-1 > /dev/null || sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 pulseaudio pulseaudio-utils libgl1 polkitd pkexec > /dev/null
           pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=silent rate=48000 channels=2"
           python3 -m http.server 8123 --bind 127.0.0.1 -d give/feed > /tmp/feed.log 2>&1 &
           # This machine is a server without a menu. The new package installs there too; the old one needs a menu, as every desktop has.
@@ -87,7 +87,7 @@ jobs:
       - shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh run download $env:OLD_RUN -n windows -D old; Start-Process python '-m http.server 8123 --bind 127.0.0.1 -d give\feed' -WindowStyle Hidden; Start-Sleep 3
+          foreach ($i in 1..60) { gh run download $env:OLD_RUN -n windows -D old; if (Get-ChildItem old\*.exe -ErrorAction SilentlyContinue) { break }; Start-Sleep 20 }; Start-Process python '-m http.server 8123 --bind 127.0.0.1 -d give\feed' -WindowStyle Hidden; Start-Sleep 3
           ./tests/update/windows.ps1 (Get-ChildItem old\*.exe).FullName "$PWD\give\new.exe" (Get-Content give\next).Trim() http://127.0.0.1:8123 "$PWD\pictures"; exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
