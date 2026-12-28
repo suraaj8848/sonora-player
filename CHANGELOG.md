@@ -1,6 +1,6 @@
 # Changes
 
-## 0.7.3 (not released yet)
+## 0.7.3 (29 December 2026)
 - Spotify playlists: songs are no longer swapped for others. Title and artist now decide, not only the length. Songs that cannot be found are listed as missing instead
 - The link of a single Spotify song now works and shows the song
 - Downloads can be sorted: by title, newest or oldest first, artist, album or length
