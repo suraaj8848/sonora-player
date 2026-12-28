@@ -12,7 +12,8 @@ import java.security.cert.CertificateFactory
 
 /** How a new version gets onto this phone. */
 object Updating {
-    val feed get() = Versions.FEED
+    /** Tests put another address here. */
+    @Volatile var feed = Versions.FEED
     const val able = true
     val folder get() = File(Platform.app.cacheDir, "github")
 

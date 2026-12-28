@@ -1,0 +1,151 @@
+# Updates, as a user does them: 0.7.3 with a full library, then this version, then a next one with the button inside the app.
+# Started by a push to a branch called update/... The next version is this one with a higher number, signed with a key made here for the test.
+name: Update test
+on:
+  push:
+    branches: ["update/**"]
+permissions:
+  contents: read
+  actions: read
+env:
+  OLD_RUN: "52397624730"
+jobs:
+  pc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.cargo/registry
+            android/native/target
+            windows/launcher/target
+            desktop/build/windows-parts
+          key: update-pc-${{ hashFiles('**/*.gradle.kts', '**/Cargo.lock', 'windows/build.sh') }}
+      - name: Tools
+        run: |
+          set -e
+          mkdir -p ~/Android; ln -s "$JAVA_HOME" ~/Android/jdk-21; ln -s "$ANDROID_HOME" ~/Android/Sdk
+          curl -fsSL --retry 5 -o /tmp/g.zip https://services.gradle.org/distributions/gradle-9.9.4-bin.zip; unzip -q /tmp/g.zip -d ~/Android
+          rustup update stable --no-self-update > /dev/null; rustup default stable; rustup target add x86_64-pc-windows-gnu
+          # The phone app inside the packages is only a stand-in here, so its engine is not needed.
+          mkdir -p ~/shim; printf '#!/bin/sh\nexit 0\n' > ~/shim/cargo-ndk; chmod +x ~/shim/cargo-ndk; cp ~/shim/cargo-ndk ~/.cargo/bin/cargo-ndk
+          sudo apt-get update -q > /dev/null; sudo apt-get install -yq ffmpeg fakeroot nsis gcc-mingw-w64-x86-64-win32 > /dev/null
+      - name: Two versions, and imitated releases
+        run: |
+          set -e
+          V=$(grep -oP 'appVersion.*\?: "\K[0-9.]+' desktop/build.gradle.kts); C=$(grep -oP 'appCode.*\?: "\K[0-9]+' desktop/build.gradle.kts); N=${V%.*}.99
+          openssl genrsa -out /tmp/key 4096 2> /dev/null; openssl rsa -in /tmp/key -pubout -out desktop/res/sonora.pub 2> /dev/null
+          for x in "$V $C" "$N 99"; do set -- $x
+            rm -rf signed; mkdir signed; head -c 3000 /dev/urandom > signed/a.apk; cp signed/a.apk signed/b.apk
+            echo "{\"elements\":[{\"versionCode\":$2,\"versionName\":\"$1\",\"outputFile\":\"a.apk\",\"filters\":[{\"value\":\"arm64-v8a\"}]},{\"versionCode\":$2,\"versionName\":\"$1\",\"outputFile\":\"b.apk\",\"filters\":[{\"value\":\"armeabi-v7a\"}]}]}" > signed/output-metadata.json
+            FAST=1 SIGNED=$PWD/signed env -u ANDROID_SDK_ROOT ./build.sh "$1" "$2"
+          done
+          mkdir -p give/linux give/windows; cp "out/sonora_${V}_amd64.deb" give/linux/new.deb; cp "out/Sonora-$V-windows.exe" give/windows/new.exe
+          for s in linux windows; do f=$([ $s = linux ] && echo "out/sonora_${N}_amd64.deb" || echo "out/Sonora-$N-windows.exe")
+            tests/update/feed.sh give/$s/feed/good $N http://127.0.0.1:8123/good /tmp/key "$f"; tests/update/feed.sh give/$s/feed/damaged $N http://127.0.0.1:8123/damaged /tmp/key "$f"
+            printf 'x' | dd of=give/$s/feed/damaged/$(basename "$f") bs=1 seek=5000000 conv=notrunc 2> /dev/null; echo $N > give/$s/next; done; ls -laR give | head -60
+      - uses: actions/upload-artifact@v4
+        with: { name: update-linux, path: give/linux, retention-days: 2, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: update-windows, path: give/windows, retention-days: 2, compression-level: 0 }
+
+  linux:
+    needs: pc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: update-linux, path: give }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download $OLD_RUN -n linux -D old; sudo apt-get update -q > /dev/null; sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 libglib2.0-bin pulseaudio pulseaudio-utils libgl1 policykit-1 > /dev/null || sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 pulseaudio pulseaudio-utils libgl1 polkitd pkexec > /dev/null
+          pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=silent rate=48000 channels=2"
+          python3 -m http.server 8123 --bind 127.0.0.1 -d give/feed > /tmp/feed.log 2>&1 &
+          xvfb-run -a -s "-screen 0 1280x840x24" dbus-run-session -- bash -c 'openbox & sleep 1; python3 tests/update/linux.py old/sonora_0.7.3_amd64.deb give/new.deb "$(cat give/next)" http://127.0.0.1:8123 pictures'; r=$?; cat /tmp/update-home/data/update/log 2> /dev/null; tail -20 /tmp/feed.log; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: update-linux-pictures, path: pictures, retention-days: 3 }
+
+  windows:
+    needs: pc
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: update-windows, path: give }
+      - shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download $env:OLD_RUN -n windows -D old; Start-Process python '-m http.server 8123 --bind 127.0.0.1 -d give\feed' -WindowStyle Hidden; Start-Sleep 3
+          ./tests/update/windows.ps1 (Get-ChildItem old\*.exe).FullName "$PWD\give\new.exe" (Get-Content give\next).Trim() http://127.0.0.1:8123 "$PWD\pictures"; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: update-windows-pictures, path: pictures, retention-days: 3 }
+
+  phone:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.cargo/registry
+          key: update-phone-${{ hashFiles('**/*.gradle.kts', '**/Cargo.lock') }}
+      - name: Tools
+        run: |
+          set -e
+          mkdir -p ~/Android; ln -s "$JAVA_HOME" ~/Android/jdk-21; ln -s "$ANDROID_HOME" ~/Android/Sdk
+          curl -fsSL --retry 5 -o /tmp/g.zip https://services.gradle.org/distributions/gradle-9.9.4-bin.zip; unzip -q /tmp/g.zip -d ~/Android
+          sm=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1); yes | "$sm" --licenses > /dev/null || true
+          "$sm" "ndk;30.0.16248370" "build-tools;37.0.0" "platform-tools" emulator "system-images;android-34;google_apis;x86_64" > /dev/null
+          rustup update stable --no-self-update > /dev/null; rustup default stable; rustup target add x86_64-linux-android; cargo install cargo-ndk --version 4.1.2 --locked 2> /dev/null
+      - name: Three versions
+        run: |
+          set -e; export JAVA_HOME=$HOME/Android/jdk-21 ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370; unset ANDROID_SDK_ROOT; mkdir -p apk
+          one() { (cd "$1/android/native" && cargo ndk -t x86_64 --platform 26 -o ../app/src/main/jniLibs build --release 2>&1 | tail -1); "$HOME/Android/gradle-9.9.4/bin/gradle" -p "$1/android" --console=plain --no-daemon $3 :app:assembleDebug $4 2>&1 | grep -vE "^> Task|^$" | tail -30; cp "$1"/android/app/build/outputs/apk/debug/app-x86_64-debug.apk "apk/$2.apk"; }
+          git fetch -q origin package/0.7.3-wait; git worktree add -q ../old "$(cat tests/update/old-commit)"
+          T=android/app/src/androidTest/java/app/sonora/player; cp tests/update/FillTest.kt ../old/$T/; cp tests/update/FillTest.kt $T/
+          one ../old old "" :app:assembleDebugAndroidTest; cp ../old/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apk/old-test.apk
+          one . new "" :app:assembleDebugAndroidTest; cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apk/new-test.apk
+          V=$(grep -oP 'appVersion.*\?: "\K[0-9.]+' desktop/build.gradle.kts); N=${V%.*}.99; echo $N > apk/next; echo $V > apk/this
+          one . next "-PappVersion=$N -Pcode=99" ""; ls -la apk
+          # The list is signed with the key that signed these test versions, as it is with the real ones.
+          B=$ANDROID_HOME/build-tools/37.0.0; keytool -importkeystore -srckeystore ~/.android/debug.keystore -srcstorepass android -destkeystore /tmp/k.p12 -deststoretype PKCS12 -deststorepass android 2> /dev/null; openssl pkcs12 -in /tmp/k.p12 -passin pass:android -nocerts -nodes 2> /dev/null | openssl pkey -out /tmp/key
+          keytool -genkeypair -keystore /tmp/other.jks -storepass android -alias x -keyalg RSA -keysize 2048 -dname CN=x 2> /dev/null; openssl genrsa -out /tmp/otherkey 2048 2> /dev/null
+          mkdir f; cp apk/next.apk "f/Sonora-$N.apk"; for n in good damaged foreign strangers; do tests/update/feed.sh feed/$n $N http://10.0.2.2:8123/$n /tmp/key "f/Sonora-$N.apk"; done
+          printf x | dd of="feed/damaged/Sonora-$N.apk" bs=1 seek=1000000 conv=notrunc 2> /dev/null
+          $B/apksigner sign --ks /tmp/other.jks --ks-pass pass:android "f/Sonora-$N.apk"; rm -rf feed/foreign; tests/update/feed.sh feed/foreign $N http://10.0.2.2:8123/foreign /tmp/key "f/Sonora-$N.apk"
+          openssl dgst -sha256 -sign /tmp/otherkey -out feed/strangers/SHA256SUMS.sig feed/strangers/SHA256SUMS.txt
+      - name: On a test phone
+        run: |
+          sudo chmod 666 /dev/kvm; sm=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          echo no | "$(dirname "$sm")/avdmanager" create avd -n t -k "system-images;android-34;google_apis;x86_64" -d pixel_5 > /dev/null
+          "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > /tmp/emu.log 2>&1 &
+          adb=$ANDROID_HOME/platform-tools/adb; timeout 400 $adb wait-for-device; for i in $(seq 1 150); do [ "$($adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 15
+          python3 -m http.server 8123 -d feed > /tmp/feed.log 2>&1 &
+          P=app.sonora.player; bad=0; V=$(cat apk/this); N=$(cat apk/next)
+          t() { timeout 400 $adb shell am instrument -w -e class "$P.$1" "${@:3}" $P.debug.test/androidx.test.runner.AndroidJUnitRunner > /tmp/t.log 2>&1; if grep -q "^OK (" /tmp/t.log && ! grep -q "assumption" /tmp/t.log; then echo "ok   $2"; else echo "FAIL $2"; head -30 /tmp/t.log | cut -c1-300; bad=1; fi; }
+          version() { $adb shell dumpsys package $P.debug | grep -m1 -oP 'versionName=\K\S+'; }
+          $adb install -r -g apk/old.apk; $adb install -r -g apk/old-test.apk; t "FillTest#fill" "0.7.3 is filled" -e step fill; t "FillTest#check" "and has it all" -e step check -e version 0.7.3
+          $adb install -r -g apk/new.apk; $adb install -r -g apk/new-test.apk; $adb shell monkey -p $P.debug -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 8; t "FillTest#check" "$V over it keeps everything" -e step check -e version $V
+          $adb shell appops set $P.debug REQUEST_INSTALL_PACKAGES allow
+          t "NewVersionTest#aForeignOrDamagedFileIsRefused" "foreign and damaged files are refused" -e feed http://10.0.2.2:8123
+          $adb logcat -c; timeout 300 $adb shell am instrument -w -e class "$P.NewVersionTest#theButtonInstallsTheNewVersion" -e feed http://10.0.2.2:8123 $P.debug.test/androidx.test.runner.AndroidJUnitRunner > /tmp/press.log 2>&1 & sleep 25; $adb exec-out screencap -p > press.png
+          for i in $(seq 1 60); do [ "$(version)" = "$N" ] && break; sleep 2; done; sleep 5
+          if [ "$(version)" = "$N" ]; then echo "ok   the button installed $N"; else echo "FAIL still $(version)"; cat /tmp/press.log | head -30 | cut -c1-600; $adb logcat -d | grep -iE "PackageInstaller|sonora" | tail -40 | cut -c1-220; bad=1; fi
+          t "FillTest#check" "$N keeps everything" -e step check -e version $N; $adb shell monkey -p $P.debug -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 8; $adb exec-out screencap -p > next.png; $adb logcat -d -b crash | grep -A12 "$P" | head -30; tail -12 /tmp/feed.log; exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: update-phone-pictures, path: "*.png", retention-days: 3 }
