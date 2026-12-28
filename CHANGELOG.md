@@ -1,6 +1,6 @@
 # Changes
 
-## 0.8.0 (not released yet)
+## 0.8.0 (29 December 2026)
 - Wrong song? Pick another: the menu of a song shows other matches, and one tap swaps it. It keeps its place, with Undo
 - Repair from Spotify: compares a playlist with its original and shows every change before anything is replaced
 - Updates inside the app from GitHub, on the phone, Linux and Windows. Only files signed by Sonora are installed

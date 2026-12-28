@@ -89,7 +89,8 @@ fun Root(vm: PlayerVm, access: Access, shared: String?, taken: () -> Unit) {
         if (t != Tab.Search) focus.clearFocus()
         vm.show(t)
     }
-    LaunchedEffect(Unit) { Messages.flow.collect { n -> snack.currentSnackbarData?.dismiss(); launch { if (snack.showSnackbar(n.text, n.action, duration = if (n.action != null) SnackbarDuration.Long else SnackbarDuration.Short) == SnackbarResult.ActionPerformed) n.act() } } }
+    // Long messages need time to read. The longest ones, with something to do in them, stay until they are closed.
+    LaunchedEffect(Unit) { Messages.flow.collect { n -> snack.currentSnackbarData?.dismiss(); launch { val wait = n.action == null && n.text.length > 110; if (snack.showSnackbar(n.text, n.action, wait, if (wait) SnackbarDuration.Indefinite else if (n.action != null || n.text.length > 60) SnackbarDuration.Long else SnackbarDuration.Short) == SnackbarResult.ActionPerformed) n.act() } } }
     LaunchedEffect(vm.wish) { if (vm.wish != null) { show(Tab.Downloads); vm.downloadsView = 1; if (vm.wish == "downloads") vm.wish = null } }
     LaunchedEffect(shared) { if (shared != null) { vm.submit(shared); taken() } }
     val importing by Downloads.importing.collectAsState()
