@@ -8,7 +8,7 @@ object Match {
     class Scored(val points: Double, val song: Song)
 
     /** Words that make another recording out of a song. */
-    private val KINDS = setOf("live", "remix", "cover", "karaoke", "instrumental", "acoustic", "slowed", "reverb", "sped", "nightcore", "demo", "unplugged", "edit", "mix", "lofi", "tribute", "orchestral", "piano", "8d", "reprise", "extended", "mashup")
+    private val KINDS = setOf("live", "remix", "cover", "karaoke", "instrumental", "acoustic", "slowed", "reverb", "sped", "nightcore", "demo", "unplugged", "edit", "mix", "lofi", "tribute", "orchestral", "piano", "8d", "reprise", "extended", "mashup", "clean", "censored")
     private val FAKE = Regex("tribute|karaoke|originally performed|in the style of|made (popular|famous) by|\\bcover(ed|s)?\\b")
     /** Words in the name of a channel that do not make it somebody else. */
     private val CHANNEL = setOf("the", "topic", "official", "vevo", "music", "band", "media", "tv")
@@ -34,7 +34,8 @@ object Match {
         val short = w.title.split(Regex("\\s[-–—]\\s")).first().replace(BRACKETS, " ").replace(Regex("\\s+"), " ").trim().ifEmpty { w.title }
         return listOf("${w.title} ${w.artist}".trim() to "music_songs", "$short $first".trim() to "music_songs", "$first $short".trim() to "music_videos", "$first $short".trim() to "videos").distinct()
     }
-    fun enough(kind: String) = if (kind == "music_songs") 140.0 else 115.0
+    /** The right song a few seconds off is still worth another question: it is often the recording that was meant. */
+    fun enough(kind: String) = if (kind == "music_songs") 148.0 else 127.0
 
     /** How much `s` is the wanted song: 160 is perfect, null is another song. */
     fun points(w: Wanted, s: Song, video: Boolean = false): Double? {

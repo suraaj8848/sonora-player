@@ -27,6 +27,9 @@ class MatchTest {
     @Test fun theStudioVersionWinsOverTheConcert() =
         assertEquals("The Joker" to "Steve Miller Band", best(w("The Joker", "Steve Miller Band", 264), s("The Joker (Live)", "Steve Miller Band", 264), s("The Joker", "Steve Miller Band", 266)))
 
+    @Test fun theOriginalWinsOverTheCensoredCopy() =
+        assertEquals("7 rings" to "Ariana Grande", best(w("7 rings", "Ariana Grande", 178), s("7 rings (clean)", "Ariana Grande", 178), s("7 rings", "Ariana Grande", 180)))
+
     @Test fun namesAreWrittenInManyWays() {
         assertTrue(best(w("Iris", "The Goo Goo Dolls", 289), s("Iris", "Goo Goo Dolls", 290)) != null)
         assertTrue(best(w("Thunder", "Imagine Dragons", 187), s("Imagine Dragons - Thunder (Audio)", "ImagineDragons", 188), video = true) != null)

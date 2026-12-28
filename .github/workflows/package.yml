@@ -1,0 +1,129 @@
+# Builds the PC apps for Linux and Windows around the signed phone app, and tries them out.
+# Started by a push to a branch called package/... The signed phone app waits in the draft of the release:
+# it is signed on the owner's PC, because the signing key is never on GitHub. The results go to the same draft.
+name: Packages
+on:
+  push:
+    branches: ["package/**"]
+permissions:
+  contents: read
+env:
+  SIGNER: 5194e05df49e6ef82cec5229d540c4eada3a001b687112948e3732d7504ec3bc
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.v.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Tools
+        run: |
+          set -e
+          mkdir -p ~/Android
+          ln -s "$JAVA_HOME" ~/Android/jdk-21; ln -s "$ANDROID_HOME" ~/Android/Sdk
+          curl -fsSL --retry 5 -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+          curl -fsSL --retry 5 https://services.gradle.org/distributions/gradle-9.9.4-bin.zip.sha256 | sed 's|$|  /tmp/gradle.zip|' | sha256sum -c
+          unzip -q /tmp/gradle.zip -d ~/Android
+          sm=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$sm" --licenses > /dev/null || true
+          "$sm" "ndk;30.0.16248370" "build-tools;37.0.0" "platform-tools" > /dev/null
+          rustup update stable --no-self-update; rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android x86_64-pc-windows-gnu
+          cargo install cargo-ndk --version 4.1.2 --locked
+          sudo apt-get update -q; sudo apt-get install -yq ffmpeg fakeroot nsis gcc-mingw-w64-x86-64-win32
+      - id: v
+        run: |
+          echo "v=$(grep -oP 'appVersion.*\?: "\K[0-9.]+' desktop/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+          echo "code=$(grep -oP 'appCode.*\?: "\K[0-9]+' desktop/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+      - name: Signed phone app
+        env: { GH_TOKEN: "${{ github.token }}", V: "${{ steps.v.outputs.v }}", CODE: "${{ steps.v.outputs.code }}" }
+        run: |
+          set -e
+          gh release download "v$V" -p '*.apk' -D signed; cd signed
+          mv "Sonora-$V.apk" arm64.apk; mv "Sonora-$V-old-32bit-phones.apk" arm.apk
+          B=$ANDROID_HOME/build-tools/37.0.0
+          for a in arm64.apk arm.apk; do
+            $B/apksigner verify --print-certs $a | grep -q "SHA-256 digest: $SIGNER" || { echo "$a has another signature"; exit 1; }
+            $B/aapt2 dump badging $a | head -1 | tee /tmp/b; grep -q "name='app.sonora.player' versionCode='$CODE' versionName='$V'" /tmp/b
+          done
+          python3 -c 'import json,sys; v,c=sys.argv[1:]; json.dump({"elements":[{"versionCode":int(c),"versionName":v,"outputFile":f,"filters":[{"value":a}]} for f,a in (("arm64.apk","arm64-v8a"),("arm.apk","armeabi-v7a"))]}, open("output-metadata.json","w"))' "$V" "$CODE"
+      - name: Build
+        run: SIGNED=$PWD/signed env -u ANDROID_SDK_ROOT ./build.sh "${{ steps.v.outputs.v }}" "${{ steps.v.outputs.code }}"
+      - name: Windows tests
+        run: env -u ANDROID_SDK_ROOT ./build.sh gradle :desktop:windowsTests
+      - name: Into the draft
+        env: { GH_TOKEN: "${{ github.token }}", V: "${{ steps.v.outputs.v }}" }
+        run: |
+          set -e
+          cmp out/Sonora-$V.apk signed/arm64.apk; ls -la out; sha256sum out/*
+          test "$(gh release view "v$V" --json isDraft --jq .isDraft)" = true
+          gh release upload "v$V" "out/sonora_${V}_amd64.deb" "out/Sonora-$V-windows.exe" --clobber
+          gh release download v0.7.2 -p '*.deb' -D old
+          # What is new against the version before, for the owner's PC: small enough to send.
+          dpkg-deb -R old/*.deb old/p; dpkg-deb -R "out/sonora_${V}_amd64.deb" new; mkdir -p delta
+          (cd new && find . -type f -print0 | sort -z | xargs -0 sha256sum) > delta/files.sha256; (cd old/p && find . -type f -print0 | sort -z | xargs -0 sha256sum) > old.sha256
+          grep -vxFf old.sha256 delta/files.sha256 | cut -c67- | grep -v '/resources/phone/.*apk$' > delta/changed.txt; tar -C new -czf delta/changed.tar.gz -T delta/changed.txt; ls -la delta; cat delta/changed.txt
+          mkdir linux; cp out/*.deb linux/; cp old/*.deb linux/
+      - uses: actions/upload-artifact@v4
+        with: { name: delta, path: delta, retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: linux, retention-days: 2 }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: "out/*-windows.exe", retention-days: 2 }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-tests, path: desktop/build/windows-tests, retention-days: 2 }
+
+  # The installed app in a real window. The version before is tried as well: the test must notice its faults.
+  linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: deb }
+      - run: |
+          sudo apt-get update -q; sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 libglib2.0-bin pulseaudio pulseaudio-utils libgl1
+          pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=silent rate=48000 channels=2"
+          go() { xvfb-run -a -s "-screen 0 1280x840x24" dbus-run-session -- bash -c 'openbox & sleep 1; python3 tests/window.py "$1" /opt/sonora/bin/sonora' _ "$1"; }
+          sudo apt-get install -yq ./deb/sonora_0.7.2_amd64.deb; echo "== 0.7.2, expected to fail"; go /tmp/old || true
+          new=$(ls deb/*.deb | grep -v 0.7.2); echo "== $new"; sudo apt-get install -yq "./$new"; dpkg -V sonora; r=0; go /tmp/new || r=1
+          mkdir pictures; for v in old new; do for f in /tmp/$v/*.png; do cp "$f" "pictures/$v-$(basename "$f")"; done; done; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: linux-pictures, path: pictures, retention-days: 5 }
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: setup }
+      - uses: actions/download-artifact@v4
+        with: { name: windows-tests, path: jars }
+      - name: Install, use, uninstall
+        shell: pwsh
+        run: ./tests/windows.ps1 (Get-ChildItem setup/*.exe).FullName "$PWD\pictures"
+      - name: Tests
+        if: always()
+        shell: pwsh
+        run: |
+          $env:SONORA_BIND = '127.0.0.1'; $env:SONORA_ADDRESS = '127.0.0.1'; $env:SONORA_RESOURCES = "$PWD\resources"; $bad = 0
+          foreach ($t in 'MatchTest', 'LibraryTest', 'SyncTest', 'LinkTest', 'UiTest#thePlayButtonDoesNotFlicker', 'UiTest#theSpaceBarKnowsWhenSomebodyWrites', 'SpotifyLiveTest#aSingleSong') {
+            $env:SONORA_HOME = "$env:RUNNER_TEMP\" + ($t -replace '\W', '-'); New-Item -ItemType Directory -Force $env:SONORA_HOME | Out-Null
+            "== $t"; & java -Xmx1g '-Djava.awt.headless=true' -cp 'jars\*' app.sonora.player.Run $t 2>&1 | Tee-Object "$env:SONORA_HOME.log" | Select-String '^(ok  |FAIL|NOT RUN|ran )' | ForEach-Object { $_.Line.Substring(0, [Math]::Min(300, $_.Line.Length)) }
+            if (-not (Select-String -Path "$env:SONORA_HOME.log" -Pattern '^ran .*bad 0')) { "PROBLEM $t"; Get-Content "$env:SONORA_HOME.log" -Tail 12; if ($t -notlike 'Spotify*') { $bad = 1 } }
+          }
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-pictures, path: pictures, retention-days: 5 }

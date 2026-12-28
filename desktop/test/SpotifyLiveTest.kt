@@ -9,6 +9,8 @@ import org.junit.Test
 
 /** Asks the real Spotify and the real YouTube. Not part of tests/pc.sh, because both can be busy. */
 class SpotifyLiveTest {
+    init { Online.init() }
+
     @Test fun aSingleSong() = runBlocking {
         val (name, wanted) = Online.spotify("track", "0VjIjW4GlUZAMYd2vXMi3b")
         assertEquals("Blinding Lights", name)

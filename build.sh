@@ -34,10 +34,11 @@ change=; pc=; [ "${1:-}" = pc ] && { pc=1; change=-$2; shift 2; }
 version=()
 [ $# -ge 2 ] && version=("-PappVersion=$1" "-Pcode=$2")
 if [ -z "$pc" ]; then
-gradle "${version[@]}" :app:assembleRelease
+# SIGNED=folder brings finished phone apps, for computers that must not have the signing key.
+[ -n "${SIGNED:-}" ] || gradle "${version[@]}" :app:assembleRelease
 
 # The phone finds its update on this shelf.
-python3 -I - android/app/build/outputs/apk/release "$res/phone" <<'PY'
+python3 -I - "${SIGNED:-android/app/build/outputs/apk/release}" "$res/phone" <<'PY'
 import hashlib, json, os, shutil, sys
 src, dst = sys.argv[1:]
 shutil.rmtree(dst, ignore_errors=True); os.makedirs(dst)
