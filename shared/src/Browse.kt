@@ -583,12 +583,15 @@ fun DownloadsScreen(vm: PlayerVm, access: Access) {
     BackPress(group != null) { group = null }
     val byArtist = view == 2
     val waiting = vm.downloads.values.count { it.state == Download.QUEUED }
-    val list = remember(vm.songs, query, view, group) {
+    var how by remember { mutableIntStateOf(vm.sorting("downloads").coerceIn(DOWNLOAD_SORTS.indices)) }
+    var groupsHow by remember { mutableIntStateOf(vm.sorting("download groups").coerceIn(GROUP_SORTS.indices)) }
+    @Composable fun sorter() = Row(Modifier.padding(start = 4.dp)) { SortButton(DOWNLOAD_SORTS, how) { how = it; vm.sort("downloads", it) } }
+    val list = remember(vm.songs, vm.added, query, view, group, how) {
         val q = query.trim()
-        vm.songs.filter {
+        sortDownloads(vm.songs.filter {
             (q.isEmpty() || it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)) && (view != 1 || it.online) &&
                 (group == null || (if (byArtist) it.artist else it.album) == group)
-        }
+        }, how, vm.added)
     }
     @Composable fun top() = Column {
         Header("Downloads")
@@ -619,7 +622,7 @@ fun DownloadsScreen(vm: PlayerVm, access: Access) {
         var open by rememberSaveable { mutableStateOf<String?>(null) }
         var menu by remember { mutableStateOf<Song?>(null) }
         val state = rememberLazyListState()
-        val alone = vm.resolve(singles.flatMap { it.keys })
+        val alone = sortDownloads(vm.resolve(singles.flatMap { it.keys }), how, vm.added)
         Box {
             LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 24.dp)) {
                 item { top() }
@@ -629,6 +632,7 @@ fun DownloadsScreen(vm: PlayerVm, access: Access) {
                         Pill(Icons.Default.Download, "Download my library") { all = true }
                     }
                     if (vm.batches.size > 1) DownloadBar(vm, vm.batches, "all downloads", Modifier.padding(16.dp, 4.dp), "Everything")
+                    if (list.size > 1) sorter()
                 }
                 if (groups.isNotEmpty()) item { ShelfTitle("Playlists", null, null, null) }
                 groups.forEach { (b, own) ->
@@ -639,8 +643,8 @@ fun DownloadsScreen(vm: PlayerVm, access: Access) {
                         }
                     }
                     if (open == b.id) {
-                        val mine = vm.resolve(own)
-                        items(mine, key = { b.id + it.key }) { s -> SongRow(vm, s, { menu = s }) { vm.play(vm.resolve(b.keys), b.keys.indexOf(s.key)) } }
+                        val mine = vm.resolve(own).let { if (how == 0) it else sortDownloads(it, how, vm.added) }
+                        items(mine, key = { b.id + it.key }) { s -> SongRow(vm, s, { menu = s }) { val whole = vm.resolve(b.keys).let { if (how == 0) it else sortDownloads(it, how, vm.added) }; vm.play(whole, whole.indexOfFirst { it.key == s.key }.coerceAtLeast(0)) } }
                         if (own.size < b.keys.size) item { Text("${songs(b.keys.size - own.size)} more of this list are shown under an older download above. They are stored only once.", Modifier.padding(20.dp, 6.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
@@ -651,10 +655,10 @@ fun DownloadsScreen(vm: PlayerVm, access: Access) {
         menu?.let { SongMenu(vm, it, null) { menu = null } }
         return
     }
-    if (view < 2 || group != null) return Songs(vm, list, null) { top() }
-    val named = remember(list, view) { list.groupBy { if (byArtist) it.artist else it.album }.toSortedMap(String.CASE_INSENSITIVE_ORDER).toList() }
+    if (view < 2 || group != null) return Songs(vm, list, null, tools = { sorter() }) { top() }
+    val named = remember(list, view, groupsHow, vm.added) { sortGroups(list.groupBy { if (byArtist) it.artist else it.album }, groupsHow, vm.added) }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { top() }
+        item { top(); if (named.size > 1) Row(Modifier.padding(start = 4.dp)) { SortButton(GROUP_SORTS, groupsHow) { groupsHow = it; vm.sort("download groups", it) } } }
         items(named, key = { it.first }) { (name, songs) ->
             Row(Modifier.fillMaxWidth().clickable { group = name }.padding(16.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Art(songs[0].art, 56.dp, round = byArtist)

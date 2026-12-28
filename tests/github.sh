@@ -14,7 +14,7 @@ part match MatchTest & part library LibraryTest & part sync SyncTest & wait
 # These measure sound or use the same ports, so they run alone.
 part link LinkTest; part sound SoundTest
 part player PlayerTest#a_readsMusicFolderWithTags PlayerTest#b_playsPausesSeeksAndLosesNothing PlayerTest#c_goesThroughTheQueueWithoutAGap PlayerTest#d_equalizerVolumeSpeedAndPitchChangeTheSound PlayerTest#e_queueControls PlayerTest#f_badFilesAreSkippedAndABadQueueEnds PlayerTest#g_remembersTheQueue
-part new UiTest#jumpingInASongMovesNothing UiTest#thePlayButtonDoesNotFlicker UiTest#theSpaceBarKnowsWhenSomebodyWrites
+part new UiTest#downloadsHaveASortMenu UiTest#jumpingInASongMovesNothing UiTest#thePlayButtonDoesNotFlicker UiTest#theSpaceBarKnowsWhenSomebodyWrites
 part screens-1 UiTest#localMusicPlaylistsEqualizerAndThemes & part screens-2 UiTest#listsAndDownloadControls & wait
 part themes-pc UiTest#themesOnThePc UiTest#moreThemesOnThePc & part themes-phone UiTest#themesOnThePhone UiTest#moreThemesOnThePhone & wait
 part panels UiTest#sidebarCanBeDragged UiTest#bothPanelsCanBeDragged UiTest#bothPanelsCanBeDraggedInMoreThemes UiTest#panelsWithZoom & part zoom UiTest#zoomWithTheKeyboard UiTest#magnifyingGlass UiTest#aFloodOfFingers UiTest#wildFingers UiTest#aSwipeKeepsItsDirection & wait

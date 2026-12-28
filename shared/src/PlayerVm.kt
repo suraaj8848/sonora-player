@@ -64,6 +64,8 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
     private val prefs = Platform.settings("ui")
 
     var songs by mutableStateOf<List<Song>>(emptyList()); private set
+    /** When each of these songs came to this device. */
+    var added by mutableStateOf<Map<String, Long>>(emptyMap()); private set
     var byKey by mutableStateOf<Map<String, Song>>(emptyMap()); private set
     var loading by mutableStateOf(true); private set
     var liked by mutableStateOf<List<String>>(emptyList()); private set
@@ -197,7 +199,7 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
         val number = libraryOrder.next()
         val found = withContext(Dispatchers.IO) { Library.load() }
         if (!libraryOrder.newer(number)) return
-        songs = found.here
+        songs = found.here; added = found.added
         // A song tapped a moment ago may not be in the database yet.
         byKey = byKey.filterValues { it.online && it.key !in found.byKey } + found.byKey
         loading = false

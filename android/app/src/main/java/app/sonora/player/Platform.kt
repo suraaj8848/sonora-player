@@ -135,16 +135,22 @@ object Platform {
     fun size(uri: String): Long = if (uri.startsWith("file:")) File(uri.toUri().path!!).length() else runCatching { app.contentResolver.openAssetFileDescriptor(uri.toUri(), "r")!!.use { it.length } }.getOrDefault(0L)
     fun delete(uri: String) { if (uri.startsWith("file:")) File(uri.toUri().path!!).delete() else app.contentResolver.delete(uri.toUri(), null, null) }
 
+    /** When a music file came here. Known after `scan`. */
+    @Volatile private var dates: Map<String, Long> = emptyMap()
+    fun added(key: String): Long = dates[key] ?: 0L
+
     fun scan(): List<Song> = try {
-        val cols = arrayOf("_id", "title", "artist", "album", "album_id", "duration")
+        val cols = arrayOf("_id", "title", "artist", "album", "album_id", "duration", "date_added")
+        val seen = HashMap<String, Long>()
         app.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cols, "is_music != 0", null, null)?.use {
             buildList {
                 while (it.moveToNext()) add(
+                    // Android counts these in seconds.
                     Song(it.getLong(0).toString(), it.getString(1) ?: "Unknown title", clean(it, 2, "Unknown artist"),
-                        clean(it, 3, "Unknown album"), it.getLong(5), "content://media/external/audio/albumart/${it.getLong(4)}"),
+                        clean(it, 3, "Unknown album"), it.getLong(5), "content://media/external/audio/albumart/${it.getLong(4)}").also { s -> seen[s.key] = it.getLong(6) * 1000 },
                 )
             }
-        }.orEmpty()
+        }.orEmpty().also { dates = seen }
     } catch (_: SecurityException) {
         emptyList()
     }

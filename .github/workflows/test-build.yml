@@ -6,6 +6,7 @@ on:
     branches: ["test/**"]
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -48,9 +49,29 @@ jobs:
           cp "$ANDROID_HOME/build-tools/37.0.0/lib/apksigner.jar" give/ || true
           cp desktop/build/libs/*.jar give/pc/ || true; cp -r desktop/build/classes/kotlin/test give/pc/test || true
           cp -r desktop/build/pictures give/pictures || true; mkdir -p give/logs; cp desktop/build/pc-tests/*.log give/logs/ || true
+      - name: Small files for the owner's PC
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p small/pc/lib small/pictures small/phone; cp -r give/pc/. small/pc/
+          for j in $(tr ':' '\n' < desktop/build/test-classpath.txt | grep -E 'ui-test|coroutines-test|junit|hamcrest'); do cp "$j" small/pc/lib/; done
+          for f in give/pictures/*.png; do ffmpeg -v error -y -i "$f" -vf "scale='min(900,iw)':-2" -q:v 6 "small/pictures/$(basename "$f" .png).jpg" || true; done
+          gh run download 52383145765 -n sonora-test -D before
+          (cd give; sha256sum app-arm*.apk) > small/phone/sums
+          for a in arm64-v8a armeabi-v7a; do zstd -q -19 --long=27 --patch-from="before/app-$a-release-unsigned.apk" "give/app-$a-release-unsigned.apk" -o "small/phone/$a.patch"; done
+          du -sh small/*
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: sonora-test, path: give, retention-days: 5 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pc, path: small/pc, retention-days: 5 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: small/pictures, retention-days: 5 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: phone, path: small/phone, retention-days: 5 }
 
   # The phone app on a test phone. The tests called live* need YouTube and are left out.
   phone:

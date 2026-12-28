@@ -43,7 +43,8 @@ data class Song(
     companion object { fun valid(key: String) = VIDEO_ID.matches(key) }
 }
 
-class Catalog(val here: List<Song>, val byKey: Map<String, Song>)
+/** `added` says when each song of `here` came to this device. */
+class Catalog(val here: List<Song>, val byKey: Map<String, Song>, val added: Map<String, Long> = emptyMap())
 
 object Library {
     /** Songs on this device plus every online song the user has kept. Downloads keep their online key. */
@@ -54,7 +55,8 @@ object Library {
         val files = downloads.values.mapNotNull { d -> d.uri?.let(Platform::fileKey) }.toSet()
         val local = Platform.scan().filter { it.key !in files }
         val all = (local + tracks.filter { it.downloaded }).sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-        return Catalog(all, (local + tracks).associateBy { it.key })
+        val dates = db.downloadDates()
+        return Catalog(all, (local + tracks).associateBy { it.key }, all.associate { it.key to (dates[it.key] ?: Platform.added(it.key)) })
     }
 }
 
@@ -223,6 +225,7 @@ class Db(val sql: Sql) {
     private val fields = "song, state, progress, uri, error, size"
     private fun download(r: Row) = Download(r.str(0), r.int(1), r.int(2), r.strOrNull(3), r.strOrNull(4), r.long(5))
     fun downloads() = rows("SELECT $fields FROM download WHERE song IN (SELECT song FROM jobsong) ORDER BY at", read = ::download)
+    fun downloadDates() = rows("SELECT song, at FROM download") { it.str(0) to it.long(1) }.toMap()
     fun download(key: String) = rows("SELECT $fields FROM download WHERE song=?", key, read = ::download).firstOrNull()
     /** Older versions did not note how big a file is. */
     fun setSize(key: String, size: Long) = run("UPDATE download SET size=? WHERE song=?", size, key)

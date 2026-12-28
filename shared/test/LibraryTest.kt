@@ -140,6 +140,16 @@ class LibraryTest {
         assertFalse("another song", Rescue.same(s, Song("yt:b", "One More Time", "Daft Punk", "", 250_000, null))); assertFalse("a ten hour version", Rescue.same(s, Song("yt:b", "Get Lucky", "Daft Punk", "", 36_000_000, null)))
     }
 
+    @Test fun downloadsCanBeSorted() {
+        fun s(k: String, title: String, artist: String, album: String, length: Long) = Song(k, title, artist, album, length, null)
+        val all = listOf(s("a", "banana", "Zed", "Two", 300), s("b", "Apple", "young", "three", 100), s("c", "cherry", "Xu", "One", 200), s("d", "date", "Xu", "One", 200))
+        val added = mapOf("a" to 10L, "b" to 30L, "c" to 20L) // nobody knows when d came
+        fun order(how: Int) = sortDownloads(all, how, added).joinToString("") { it.key }
+        assertEquals(listOf("bacd", "bcad", "acbd", "cdba", "cdba", "bcda"), DOWNLOAD_SORTS.indices.map(::order))
+        val groups = all.groupBy { it.artist }
+        assertEquals(listOf("Xu young Zed", "Xu young Zed", "young Xu Zed"), GROUP_SORTS.indices.map { h -> sortGroups(groups, h, added).joinToString(" ") { it.first } })
+    }
+
     @Test fun sortsAndSizes() {
         assertEquals("820 KB", size(820_000)); assertEquals("640 MB", size(640_000_000)); assertEquals("1.5 GB", size(1_500_000_000)); assertEquals(3_260_000, Downloads.estimate(listOf(song(1))))
     }

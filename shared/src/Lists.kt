@@ -121,6 +121,31 @@ fun Swipe(icon: ImageVector, right: () -> Unit, left: (() -> Unit)? = null, left
 
 val SORTS = listOf("My order", "Newest first", "Title", "Artist", "Length")
 
+/** What is on this device has no order of its own, so it begins with the title. */
+val DOWNLOAD_SORTS = listOf("Title", "Newest first", "Oldest first", "Artist", "Album", "Length")
+fun sortDownloads(list: List<Song>, how: Int, added: Map<String, Long>): List<Song> {
+    val az = String.CASE_INSENSITIVE_ORDER
+    val byTitle = compareBy<Song, String>(az) { it.title }
+    return list.sortedWith(when (how) {
+        1 -> compareByDescending<Song> { added[it.key] ?: 0L }.then(byTitle)
+        // Songs without a date come last either way.
+        2 -> compareBy<Song> { added[it.key]?.takeIf { t -> t > 0 } ?: Long.MAX_VALUE }.then(byTitle)
+        3 -> compareBy<Song, String>(az) { it.artist }.then(byTitle)
+        4 -> compareBy<Song, String>(az) { it.album }.then(byTitle)
+        5 -> compareBy<Song> { it.durationMs }.then(byTitle)
+        else -> byTitle
+    })
+}
+val GROUP_SORTS = listOf("Name", "Most songs", "Newest first")
+fun sortGroups(groups: Map<String, List<Song>>, how: Int, added: Map<String, Long>): List<Pair<String, List<Song>>> {
+    val named = groups.toSortedMap(String.CASE_INSENSITIVE_ORDER).toList()
+    return when (how) {
+        1 -> named.sortedByDescending { it.second.size }
+        2 -> named.sortedByDescending { (_, songs) -> songs.maxOf { added[it.key] ?: 0L } }
+        else -> named
+    }
+}
+
 class Finder(private val vm: PlayerVm, private val id: String) {
     var text by mutableStateOf("")
     var open by mutableStateOf(false)
@@ -244,7 +269,7 @@ fun PlayerVm.downloadNote(s: Song): String {
 
 /** `bar` shows the Play and Shuffle buttons; `first` goes above everything and scrolls with it. With `sortable`, rows of the playlist can be dragged. */
 @Composable
-fun Songs(vm: PlayerVm, list: List<Song>, playlist: Playlist? = null, bar: Boolean = true, sortable: Boolean = false, glow: Color? = null, first: @Composable () -> Unit = {}) {
+fun Songs(vm: PlayerVm, list: List<Song>, playlist: Playlist? = null, bar: Boolean = true, sortable: Boolean = false, glow: Color? = null, tools: (@Composable () -> Unit)? = null, first: @Composable () -> Unit = {}) {
     var menu by remember { mutableStateOf<Song?>(null) }
     val state = rememberLazyListState()
     val keys = remember(list) { list.map { it.key } }
@@ -260,6 +285,7 @@ fun Songs(vm: PlayerVm, list: List<Song>, playlist: Playlist? = null, bar: Boole
                 Text(songs(list.size), style = MaterialTheme.typography.bodySmall)
             }
         }
+        if (tools != null && list.size > 1) item { tools() }
         itemsIndexed(shown, key = { _, s -> s.key }) { i, s ->
             SongRow(vm, s, { menu = s }, Modifier.dragged(order, s.key), { if (sortable && vm.picked.isEmpty()) Handle(order, s.key, s.title) }) { vm.play(shown, i) }
         }

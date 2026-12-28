@@ -146,6 +146,8 @@ object Platform {
     fun size(uri: String) = File(uri.removePrefix("file:")).length()
     fun delete(uri: String) = Leftovers.delete(File(uri.removePrefix("file:")))
     fun scan(): List<Song> = LocalMusic.scan()
+    /** When a music file came here, as far as the file knows. */
+    fun added(key: String): Long = if (key.startsWith("file:")) File(key.removePrefix("file:")).lastModified() else 0
     fun publish(song: Song, temp: File): String = LocalMusic.publish(song, temp)
     /** Only the phone has two places for downloads. */
     fun move(song: Song, uri: String): String? = null
