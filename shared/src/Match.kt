@@ -37,34 +37,56 @@ object Match {
     /** The right song a few seconds off is still worth another question: it is often the recording that was meant. */
     fun enough(kind: String) = if (kind == "music_songs") 148.0 else 127.0
 
-    /** How much `s` is the wanted song: 160 is perfect, null is another song. */
-    fun points(w: Wanted, s: Song, video: Boolean = false): Double? {
-        if (FAKE.containsMatchIn(plain("${s.title} ${s.artist}")) && !FAKE.containsMatchIn(plain("${w.title} ${w.artist}"))) return null
-        val names = w.artist.split(NAMES).filter { tight(it).isNotEmpty() }
+    /** A title in all the forms it is compared in. Taking names apart is slow, comparing the parts is not. */
+    internal class Shown(text: String) {
+        val tight: String = tight(text); val latin: Boolean = latin(text)
+        val core: Set<String> = core(text).toSet(); val joined: String = core(text).joinToString("")
+        val kinds: Set<String> = words(text).toSet().intersect(KINDS)
+    }
+    /** What is looked for, prepared for many comparisons. */
+    class Want(val w: Wanted) {
+        internal class Name(n: String) { val tight: String = tight(n); val own: Set<String> = words(plain(n).replace(LEAD, "")).toSet(); val joined: String = words(plain(n).replace(LEAD, "")).joinToString("") }
+        internal val fake = FAKE.containsMatchIn(plain("${w.title} ${w.artist}"))
+        internal val names = w.artist.split(NAMES).filter { tight(it).isNotEmpty() }.map(::Name)
+        internal val title = Shown(w.title); internal val latin: Boolean = latin(w.artist)
+    }
+    /** A song that was found, prepared for many comparisons. */
+    class Have(val s: Song) {
+        internal val fake = FAKE.containsMatchIn(plain("${s.title} ${s.artist}"))
+        internal val title = Shown(s.title)
         // Videos are often called "Artist - Title".
-        val shown = if (!video) s.title else s.title.split(Regex("\\s[-–—|:]\\s")).firstOrNull { p -> names.none { tight(it) == tight(p) } } ?: s.title
-        val a = core(w.title); val b = core(shown)
-        val x = a.toSet(); val y = b.toSet()
-        val title = if (a.joinToString("") == b.joinToString("") || tight(w.title) == tight(shown)) 1.0 else if (x.isEmpty() || y.isEmpty()) 0.0 else 2.0 * x.intersect(y).size / (x.size + y.size)
+        internal val parts = s.title.split(Regex("\\s[-–—|:]\\s")).let { l -> if (l.size == 1) listOf(title) else l.map(::Shown) }
+        internal val there: String = tight(s.artist); internal val words: Set<String> = words(s.artist).toSet(); internal val latin: Boolean = latin(s.artist)
+    }
 
-        val there = tight(s.artist); val thereWords = words(s.artist).toSet()
-        val artist = if (names.isEmpty()) 1.0 else names.maxOf { n ->
-            val own = words(plain(n).replace(LEAD, "")); val t = own.joinToString("")
+    /** How much `s` is the wanted song: 160 is perfect, null is another song. */
+    fun points(w: Wanted, s: Song, video: Boolean = false): Double? = points(Want(w), Have(s), video)
+    /** The better one of both ways to read the title. */
+    fun best(w: Want, h: Have): Double? { val a = points(w, h, false); return if (h.parts.size == 1) a else listOfNotNull(a, points(w, h, true)).maxOrNull() }
+
+    fun points(w: Want, h: Have, video: Boolean): Double? {
+        if (h.fake && !w.fake) return null
+        val a = w.title; val whole = h.title
+        val b = if (!video) whole else h.parts.firstOrNull { p -> w.names.none { it.tight == p.tight } } ?: whole
+        val title = if (a.joined == b.joined || a.tight == b.tight) 1.0 else if (a.core.isEmpty() || b.core.isEmpty()) 0.0 else 2.0 * a.core.count { it in b.core } / (a.core.size + b.core.size)
+
+        val artist = if (w.names.isEmpty()) 1.0 else w.names.maxOf { n ->
+            val t = n.joined
             when {
                 t.isEmpty() -> 0.0
-                t == there || t == there.removePrefix("the") -> 1.0
-                own.all { it in thereWords } -> if ((thereWords - own.toSet() - CHANNEL).isEmpty()) 0.9 else 0.6
-                t.length > 4 && t in there -> 0.9
+                t == h.there || t == h.there.removePrefix("the") -> 1.0
+                n.own.all { it in h.words } -> if (h.words.all { it in n.own || it in CHANNEL }) 0.9 else 0.6
+                t.length > 4 && t in h.there -> 0.9
                 else -> 0.0
             }
         }
-        val gap = if (w.durationMs > 0 && s.durationMs > 0) abs(w.durationMs - s.durationMs) else 4000L
+        val gap = if (w.w.durationMs > 0 && h.s.durationMs > 0) abs(w.w.durationMs - h.s.durationMs) else 4000L
         // Names in different alphabets cannot be compared. Then the length has to be the same.
-        val exact = gap <= 2000 && w.durationMs > 0
-        if (artist == 0.0 && !(latin(w.artist) != latin(s.artist) && title >= 0.8 && exact)) return null
-        if (title < 0.6 && !(latin(w.title) != latin(shown) && artist > 0 && exact)) return null
+        val exact = gap <= 2000 && w.w.durationMs > 0
+        if (artist == 0.0 && !(w.latin != h.latin && title >= 0.8 && exact)) return null
+        if (title < 0.6 && !(a.latin != b.latin && artist > 0 && exact)) return null
 
-        val p = words(w.title).toSet().intersect(KINDS); val q = words(s.title).toSet().intersect(KINDS)
+        val p = a.kinds; val q = whole.kinds
         return title * 100 + artist * 60 - 40 * ((p - q).size + (q - p).size) - (gap / 1000.0).coerceAtMost(60.0) * 1.5 - (if (video) 15 else 0)
     }
 

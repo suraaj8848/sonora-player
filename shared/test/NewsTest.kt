@@ -108,7 +108,7 @@ class NewsTest {
     @Test fun aLongListIsComparedQuickly() {
         val wanted = (1..1000).map { Wanted("Tune $it", "Band ${it % 90}", 150_000L + it * 97 % 100_000) }; val mine = wanted.mapIndexed { i, w -> Song("yt:" + "long%07d".format(i), w.title, w.artist, "YouTube", w.durationMs + 300, null) }
         val t = System.nanoTime(); val l = Repair.pair(wanted, mine); val ms = (System.nanoTime() - t) / 1_000_000
-        assertTrue(l.withIndex().all { (i, p) -> p.song === mine[i] }); assertTrue("$ms ms", ms < 20_000)
+        assertTrue(l.withIndex().all { (i, p) -> p.song === mine[i] }); println("LIST compared in $ms ms"); assertTrue("$ms ms", ms < 15_000)
     }
 
     // ---- 4. Backup
@@ -156,8 +156,9 @@ class NewsTest {
         val (db, prefs) = full(); val good = Vault.write(db, prefs.first, prefs.second, A, "0.8.0"); val r = kotlin.random.Random(3)
         fun refused(b: ByteArray, what: String) { try { Vault.read(b); fail("accepted: $what") } catch (e: Vault.Damaged) { assertTrue(e.message!!.contains("Nothing was changed")) } }
         for (n in 0 until good.size step (good.size / 40 + 1)) refused(good.copyOf(n), "cut at $n")
-        // The first ten bytes are only the heading of the archive and say nothing about its content.
-        repeat(300) { val b = good.copyOf(); val i = 10 + r.nextInt(b.size - 10); b[i] = (b[i].toInt() xor (1 shl r.nextInt(8))).toByte(); refused(b, "bit at $i") }
+        // The first ten bytes are only the heading of the archive and say nothing about its content. A few bits further on mean nothing either: then all of the content has to be there.
+        val whole = Vault.read(good).o.toString()
+        repeat(300) { val b = good.copyOf(); val i = 10 + r.nextInt(b.size - 10); b[i] = (b[i].toInt() xor (1 shl r.nextInt(8))).toByte(); if (runCatching { Vault.read(b).o.toString() }.getOrNull() != whole) refused(b, "bit at $i") }
         fun packed(s: String) = java.io.ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(s.toByteArray()) } }.toByteArray()
         refused(ByteArray(0), "empty"); refused("hello".toByteArray(), "text"); refused(packed("{}"), "another file"); refused(packed("{\"sonora\":1,\"playlists\":[{\"name\":5}]}"), "half a list"); refused(packed("[1]"), "a list"); refused(packed("{\"sonora\":1,\"liked\":[{\"k\":\"yt:x\"}]}"), "no date")
         // Whole, but with nonsense in it: harmless.

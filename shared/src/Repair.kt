@@ -13,7 +13,7 @@ object Repair {
     /** From this on it is the wanted song without a doubt. */
     private const val SURE = 130.0
 
-    private fun points(w: Wanted, s: Song) = listOfNotNull(Match.points(w, s), Match.points(w, s, video = true)).maxOrNull()
+    private fun points(w: Wanted, s: Song) = Match.best(Match.Want(w), Match.Have(s))
 
     /** Finds the partner of every name. The songs somebody added later have none and are left alone. */
     fun pair(wanted: List<Wanted>, mine: List<Song>): List<Pair> {
@@ -21,9 +21,10 @@ object Repair {
         val at = arrayOfNulls<Int>(wanted.size); val score = DoubleArray(wanted.size)
         // Songs that carry the right name, the best ones first.
         val names = wanted.map { Match.words(it.title).toSet() }; val called = mine.map { Match.words(it.title).toSet() }
-        // Looking closely at every pair would take a minute in a list of a thousand songs.
+        // Looking closely at every pair would take long in a list of a thousand songs, above all on a phone.
+        val wants = wanted.map(Match::Want); val haves = mine.map(Match::Have)
         fun worth(i: Int, j: Int) = names[i].any { it in called[j] } || wanted[i].durationMs > 0 && abs(wanted[i].durationMs - mine[j].durationMs) <= 2000
-        wanted.indices.flatMap { i -> mine.indices.mapNotNull { j -> if (worth(i, j)) points(wanted[i], mine[j])?.let { Triple(it, i, j) } else null } }.sortedWith(compareByDescending<Triple<Double, Int, Int>> { it.first }.thenBy { abs(it.second - it.third) })
+        wanted.indices.flatMap { i -> mine.indices.mapNotNull { j -> if (worth(i, j)) Match.best(wants[i], haves[j])?.let { Triple(it, i, j) } else null } }.sortedWith(compareByDescending<Triple<Double, Int, Int>> { it.first }.thenBy { abs(it.second - it.third) })
             .forEach { (p, i, j) -> if (at[i] == null && j in free) { at[i] = j; score[i] = p; free -= j } }
         // What is left came in for another song. The import kept the order, so it lies between the same neighbours.
         for (i in wanted.indices) if (at[i] == null) {
