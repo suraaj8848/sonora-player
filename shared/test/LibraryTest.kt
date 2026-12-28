@@ -83,7 +83,7 @@ class LibraryTest {
     @Test fun aLibraryOfTheVersionBeforeKeepsItsDownloads() {
         val sql = memorySql(); val db = Db(sql)
         val a = db.list("Whole", 1, 2); val b = db.list("Part", 2, 3, 4)
-        listOf("seen", "extra", "trash", "lyric", "news", "jobsong", "job").forEach { sql.exec("DROP TABLE $it") }; sql.exec("ALTER TABLE download DROP COLUMN size")
+        listOf("heard", "origin", "known", "seen", "extra", "trash", "lyric", "news", "jobsong", "job").forEach { sql.exec("DROP TABLE $it") }; sql.exec("ALTER TABLE download DROP COLUMN size")
         for ((n, s) in listOf(1 to 1, 2 to 1, 3 to 1, 5 to 0)) sql.exec("INSERT INTO download(song,state,progress,uri,at) VALUES(?,?,0,?,?)", song(n).key, s, "file:/x$n", n)
         Db.prepare(sql, 5)
         assertEquals(k(1, 2), db.keys("p:$a")); assertNull(db.keys("p:$b"))

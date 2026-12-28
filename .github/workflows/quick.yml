@@ -33,8 +33,9 @@ jobs:
           "$HOME/Android/gradle-9.9.4/bin/gradle" -p android --console=plain --no-daemon :desktop:jar :desktop:testClasspath 2>&1 | grep -vE "^> Task|^$" | tail -80; r=${PIPESTATUS[0]}
           wait; mkdir -p desktop/resources/linux-x64; cp android/native/target/release/libmusic_jni.so desktop/resources/linux-x64/; exit $r
       - name: Links and pages
-        run: cargo test --release --manifest-path core/Cargo.toml 2>&1 | grep -E "^test |panicked|error|result" | grep -v "\.\.\. ok"
+        run: cargo test --release --manifest-path core/Cargo.toml 2>&1 | grep -vE "\.\.\. ok$|Compiling" | tail -30; exit ${PIPESTATUS[0]}
       - name: Logic tests
+        if: always()
         run: tests/quick.sh
       - uses: actions/upload-artifact@v4
         if: always()

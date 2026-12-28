@@ -159,7 +159,7 @@ mod tests {
         let radio = format!("RDAMVM{V}");
         assert_eq!(parse(&format!("https://music.youtube.com/playlist?list={radio}")), mix(&radio, Some(V)));
         assert_eq!(parse(&format!("https://music.youtube.com/watch?v={V}&list=RDMM")), mix("RDMM", Some(V)));
-        assert_eq!(parse("https://music.youtube.com/playlist?list=RDTMAK5uy_abc"), mix("RDTMAK5uy_abc", None));
+        assert_eq!(parse("https://music.youtube.com/playlist?list=RDTMAK5uy_kset8DisdE7LSD4TNjEVvrKRTmG7a56sY"), mix("RDTMAK5uy_kset8DisdE7LSD4TNjEVvrKRTmG7a56sY", None));
         let made = "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs";
         assert_eq!(
             parse(&format!("https://music.youtube.com/playlist?list={made}")),
