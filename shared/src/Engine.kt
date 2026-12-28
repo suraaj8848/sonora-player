@@ -44,6 +44,8 @@ interface Engine {
     fun previous()
     fun seek(ms: Long)
     fun jump(index: Int)
+    /** Begins the current song anew, playing or paused as it was. */
+    fun again()
     fun shuffle(on: Boolean)
     fun repeat(mode: Int)
     fun speed(speed: Float, pitch: Float)

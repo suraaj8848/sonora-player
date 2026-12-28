@@ -66,7 +66,12 @@ data class WantedRow(val id: Long, val playlist: Long, val pos: Int, val song: W
 data class Saved(val page: Ref, val title: String, val sub: String, val art: String?, val round: Boolean)
 
 /** `art` is a picture the user chose: an address, or the picture itself as a data address. `source` is the page it was imported from. */
-data class Playlist(val id: Long, val name: String, val keys: List<String>, val uid: String = "", val pinned: Boolean = false, val art: String? = null, val source: String? = null)
+data class Playlist(val id: Long, val name: String, val keys: List<String>, val uid: String = "", val pinned: Boolean = false, val art: String? = null, val source: String? = null,
+    /** The Spotify page or the mix it was made from. A mix is "<list> <song>". */
+    val spotify: String? = null, val mix: String? = null)
+
+/** How often a song was played in one month, and for how long. */
+data class Heard(val month: String, val song: String, val plays: Int, val ms: Long)
 
 /** Something the user asked to download: a playlist, liked songs, an online page or one song. Several may hold the same song. */
 data class Batch(val id: String, val name: String, val paused: Boolean, val auto: Boolean, val at: Long, val keys: List<String>, val coming: Int = 0) {
@@ -103,7 +108,7 @@ class Db(val sql: Sql) {
 
     /** Forgets old online songs that nothing points to any more, such as the end of a radio from last week. */
     fun tidy(queue: Collection<String>) = sql.transaction {
-        val unused = rows("SELECT song FROM track WHERE rowid < (SELECT MAX(rowid) FROM track) - $SPARE AND song NOT IN (SELECT song FROM item UNION SELECT song FROM liked UNION SELECT song FROM $allPlays UNION SELECT song FROM download UNION SELECT song FROM jobsong)") { it.str(0) }
+        val unused = rows("SELECT song FROM track WHERE rowid < (SELECT MAX(rowid) FROM track) - $SPARE AND song NOT IN (SELECT song FROM item UNION SELECT song FROM liked UNION SELECT song FROM $allPlays UNION SELECT song FROM heard UNION SELECT song FROM download UNION SELECT song FROM jobsong)") { it.str(0) }
         (unused - queue.toSet()).forEach { run("DELETE FROM track WHERE song=?", it) }
     }
 
@@ -112,7 +117,7 @@ class Db(val sql: Sql) {
         val notes = extras("c")
         return rows("SELECT id, name, uid FROM playlist ORDER BY name COLLATE NOCASE") { r ->
             val o = notes[r.strOrNull(2)]?.let { runCatching { JSONObject(it) }.getOrNull() }
-            Playlist(r.long(0), r.str(1), items[r.long(0)].orEmpty(), r.strOrNull(2).orEmpty(), o?.optBoolean("pin") == true, o?.optString("art")?.ifEmpty { null }, o?.optString("src")?.ifEmpty { null })
+            Playlist(r.long(0), r.str(1), items[r.long(0)].orEmpty(), r.strOrNull(2).orEmpty(), o?.optBoolean("pin") == true, o?.optString("art")?.ifEmpty { null }, o?.optString("src")?.ifEmpty { null }, o?.optString("sp")?.ifEmpty { null }, o?.optString("mix")?.ifEmpty { null })
         }.sortedBy { !it.pinned }
     }
 
@@ -123,7 +128,7 @@ class Db(val sql: Sql) {
     fun extras(kind: String) = rows("SELECT id, data FROM extra WHERE id LIKE ?", "$kind:%") { it.str(0).drop(2) to it.str(1) }.toMap()
     fun setExtra(id: String, data: String?) = if (data == null) run("DELETE FROM extra WHERE id=?", id) else run("INSERT OR REPLACE INTO extra VALUES(?,?)", id, data)
 
-    /** Changes one thing about a playlist: `pin`, `art` or `src`. */
+    /** Changes one thing about a playlist: `pin`, `art`, `src`, `sp` or `mix`. */
     fun note(playlist: Long, name: String, value: Any?) = sql.transaction {
         val uid = rows("SELECT uid FROM playlist WHERE id=?", playlist.toString()) { it.strOrNull(0) }.firstOrNull() ?: return@transaction
         val o = extra("c:$uid")?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
@@ -139,9 +144,22 @@ class Db(val sql: Sql) {
         run("UPDATE plays SET count=count+1, last=? WHERE song=?", Clock.now(), song)
     }
 
+    /** `song` was heard on this device for `ms`, and perhaps long enough to count as played. */
+    fun hear(song: String, month: String, plays: Int, ms: Long) = sql.transaction {
+        run("INSERT OR IGNORE INTO heard VALUES('',?,?,0,0)", month, song)
+        run("UPDATE heard SET plays=plays+?, ms=ms+? WHERE dev='' AND month=? AND song=?", plays, ms, month, song)
+    }
+    /** What another device says about itself, or a backup about this one. The larger number is the newer one. */
+    fun heardAtLeast(dev: String, l: List<Heard>) = l.forEach { h ->
+        run("INSERT OR IGNORE INTO heard VALUES(?,?,?,0,0)", dev, h.month, h.song)
+        run("UPDATE heard SET plays=MAX(plays,?), ms=MAX(ms,?) WHERE dev=? AND month=? AND song=?", h.plays, h.ms, dev, h.month, h.song)
+    }
+    /** What was heard on any paired device. */
+    fun heard() = rows("SELECT month, song, SUM(plays), SUM(ms) FROM heard GROUP BY month, song") { Heard(it.str(0), it.str(1), it.int(2), it.long(3)) }
+
     fun saved() = rows("SELECT id, params, title, sub, art, round FROM saved ORDER BY at DESC, id") { Saved(Ref(it.str(0), it.strOrNull(1)), it.str(2), it.str(3), it.strOrNull(4), it.int(5) == 1) }
     fun save(s: Saved) = run("INSERT OR IGNORE INTO saved VALUES(?,?,?,?,?,?,?)", s.page.id, s.page.params, s.title, s.sub, s.art, if (s.round) 1 else 0, Clock.now())
-    fun unsave(id: String) = run("DELETE FROM saved WHERE id=?", id)
+    fun unsave(id: String) = sql.transaction { run("DELETE FROM saved WHERE id=?", id); run("DELETE FROM known WHERE page=?", id) }
 
     fun createPlaylist(name: String): Long = sql.transaction {
         run("INSERT INTO playlist(name,uid) VALUES(?,?)", name, UUID.randomUUID().toString())
@@ -156,16 +174,18 @@ class Db(val sql: Sql) {
         val batch = batches().firstOrNull { it.id == "p:$id" }
         val songs = JSONArray(p.keys.map { k -> tracks[k].let { t -> JSONObject().put("k", k).put("t", t?.title ?: "").put("a", t?.artist ?: "").put("b", t?.album ?: "").put("ms", t?.durationMs ?: 0).put("p", t?.art ?: "") } })
         val o = JSONObject().put("songs", songs).put("note", extra("c:${p.uid}") ?: "").put("seen", extra("n:${p.uid}") ?: "").put("download", batch != null).put("auto", batch?.auto == true)
+            .put("from", JSONArray(origins(p.uid).map { (k, w) -> JSONObject().put("k", k).put("t", w.title).put("a", w.artist).put("ms", w.durationMs) }))
         run("INSERT INTO trash(name,data,at) VALUES(?,?,?)", p.name, o.toString(), System.currentTimeMillis())
         val number = rows("SELECT last_insert_rowid()") { it.long(0) }.first()
         run("DELETE FROM playlist WHERE id=?", id)
+        run("DELETE FROM origin WHERE playlist=?", p.uid)
         setExtra("c:${p.uid}", null); setExtra("n:${p.uid}", null)
         number
     }
 
     /** Where a playlist came from, and which of the songs there were seen already. */
-    fun setSource(playlist: Long, source: String, seen: List<String>) = sql.transaction {
-        note(playlist, "src", source)
+    fun setSource(playlist: Long, source: String, seen: List<String>) = sql.transaction { note(playlist, "src", source); see(playlist, seen) }
+    fun see(playlist: Long, seen: List<String>) = sql.transaction {
         val uid = rows("SELECT uid FROM playlist WHERE id=?", playlist.toString()) { it.str(0) }.first()
         setExtra("n:$uid", (extra("n:$uid")?.split(' ').orEmpty() + seen.map { it.removePrefix("yt:") }).filter { it.isNotEmpty() }.distinct().takeLast(10_000).joinToString(" "))
     }
@@ -187,6 +207,7 @@ class Db(val sql: Sql) {
         setItems(id, songs.map { it.getString("k") })
         o.getString("note").ifEmpty { null }?.let { setExtra("c:$uid", it) }
         o.getString("seen").ifEmpty { null }?.let { setExtra("n:$uid", it) }
+        o.optJSONArray("from")?.let { a -> List(a.length()) { a.getJSONObject(it) } }?.forEach { origin(uid, it.getString("k"), Wanted(it.getString("t"), it.getString("a"), it.getLong("ms"))) }
         if (o.getBoolean("download")) startBatch("p:$id", name, songs.map { it.getString("k") }, o.getBoolean("auto"))
         forget(trash)
         id
@@ -200,6 +221,34 @@ class Db(val sql: Sql) {
 
     fun addItem(playlist: Long, song: String) =
         run("INSERT OR IGNORE INTO item SELECT id, ?, (SELECT COALESCE(MAX(pos),-1)+1 FROM item WHERE playlist_id=id) FROM playlist WHERE id=?", song, playlist)
+
+    /** What the songs of an import were called where they came from, by the song that was found for them. Known on this device only. */
+    fun origins(uid: String) = rows("SELECT song, title, artist, ms FROM origin WHERE playlist=?", uid) { it.str(0) to Wanted(it.str(1), it.str(2), it.long(3)) }.toMap()
+    fun origin(uid: String, song: String, w: Wanted) = run("INSERT OR REPLACE INTO origin VALUES(?,?,?,?,?)", uid, song, w.title, w.artist, w.durationMs)
+    fun uid(playlist: Long) = rows("SELECT uid FROM playlist WHERE id=?", "$playlist") { it.strOrNull(0) }.firstOrNull()
+
+    /** Puts another song in the place of one in a playlist, and only there. False when that cannot be done. */
+    fun swapItem(playlist: Long, old: String, new: Song): Boolean = sql.transaction {
+        fun has(k: String) = rows("SELECT 1 FROM item WHERE playlist_id=? AND song=?", "$playlist", k) { 1 }.isNotEmpty()
+        if (old == new.key || !has(old) || has(new.key)) return@transaction false
+        if (track(new.key) == null) saveTracks(listOf(new))
+        run("UPDATE item SET song=? WHERE playlist_id=? AND song=?", new.key, playlist, old)
+        uid(playlist)?.let { u -> run("UPDATE OR REPLACE origin SET song=? WHERE playlist=? AND song=?", new.key, u, old) }
+        if (rows("SELECT 1 FROM jobsong WHERE job=? AND song=?", "p:$playlist", old) { 1 }.isNotEmpty()) {
+            if (new.online) {
+                run("UPDATE OR IGNORE jobsong SET song=? WHERE job=? AND song=?", new.key, "p:$playlist", old)
+                run("INSERT OR IGNORE INTO download(song,state,at) VALUES(?,0,?)", new.key, System.currentTimeMillis())
+            }
+            run("DELETE FROM jobsong WHERE job=? AND song=?", "p:$playlist", old)
+        }
+        true
+    }
+
+    // ---- The last known songs of saved playlists, for the day their owner deletes them
+
+    class Known(val title: String, val sub: String, val art: String?, val at: Long, val songs: List<Song>)
+    fun known(page: String) = rows("SELECT title, sub, art, at, songs FROM known WHERE page=?", page) { r -> runCatching { Known(r.str(0), r.str(1), r.strOrNull(2), r.long(3), songsOf(JSONArray(r.str(4)))) }.getOrNull() }.firstOrNull()
+    fun setKnown(page: String, k: Known) = run("INSERT OR REPLACE INTO known VALUES(?,?,?,?,?,?)", page, k.title, k.sub, k.art, k.at, JSONArray(k.songs.map { it.toJson() }).toString())
 
     fun addWanted(playlist: Long, songs: List<Wanted>, download: Boolean) = sql.transaction {
         songs.forEachIndexed { i, w -> run("INSERT INTO wanted(playlist_id,pos,title,artist,duration,download) VALUES(?,?,?,?,?,?)", playlist, i, w.title, w.artist, w.durationMs, if (download) 1 else 0) }
@@ -215,6 +264,7 @@ class Db(val sql: Sql) {
         if (found == null) run("UPDATE wanted SET missing=1 WHERE id=?", w.id) else {
             saveTracks(listOf(found))
             run("INSERT OR IGNORE INTO item SELECT id, ?, ? FROM playlist WHERE id=?", found.key, w.pos, w.playlist)
+            uid(w.playlist)?.let { origin(it, found.key, w.song) }
             run("DELETE FROM wanted WHERE id=?", w.id)
             if (w.download) startBatch("p:${w.playlist}", "", listOf(found.key))
         }
@@ -307,7 +357,7 @@ class Db(val sql: Sql) {
     /** Puts another copy in the place of a song that is gone, everywhere at once. */
     fun replaceSong(old: String, new: Song) = sql.transaction {
         saveTracks(listOf(new))
-        for (t in listOf("item", "liked", "jobsong")) { run("UPDATE OR IGNORE $t SET song=? WHERE song=?", new.key, old); run("DELETE FROM $t WHERE song=?", old) }
+        for (t in listOf("item", "liked", "jobsong", "origin")) { run("UPDATE OR IGNORE $t SET song=? WHERE song=?", new.key, old); run("DELETE FROM $t WHERE song=?", old) }
         rows("SELECT count, last FROM plays WHERE song=?", old) { it.long(0) to it.long(1) }.firstOrNull()?.let { (count, last) ->
             run("INSERT OR IGNORE INTO plays VALUES(?,0,0)", new.key)
             run("UPDATE plays SET count=count+?, last=MAX(last,?) WHERE song=?", count, last, new.key)
@@ -322,7 +372,7 @@ class Db(val sql: Sql) {
     fun forgotten() = rows("SELECT song FROM (SELECT song, SUM(count) AS n, MAX(last) AS l FROM $allPlays GROUP BY song) WHERE l < ? AND (n >= 5 OR song IN (SELECT song FROM liked)) ORDER BY n DESC, l LIMIT 60", (System.currentTimeMillis() - 60 * 86_400_000L).toString()) { it.str(0) }
 
     companion object {
-        const val VERSION = 7
+        const val VERSION = 8
         /** The newest songs always stay, so one that was tapped a moment ago is safe. */
         const val SPARE = 2000
 
@@ -348,6 +398,14 @@ class Db(val sql: Sql) {
             if (from < 6) toV6(s)
             // What every other paired PC already has, see SyncEngine.visit.
             if (from < 7) s.exec("CREATE TABLE seen(hub TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(hub, id))")
+            if (from < 8) toV8(s)
+        }
+
+        private fun toV8(s: Sql) {
+            // What was heard in which month. `dev` is empty for this device.
+            s.exec("CREATE TABLE heard(dev TEXT NOT NULL, month TEXT NOT NULL, song TEXT NOT NULL, plays INTEGER NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(dev, month, song))")
+            s.exec("CREATE TABLE origin(playlist TEXT NOT NULL, song TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(playlist, song))")
+            s.exec("CREATE TABLE known(page TEXT PRIMARY KEY, title TEXT NOT NULL, sub TEXT NOT NULL, art TEXT, at INTEGER NOT NULL, songs TEXT NOT NULL)")
         }
 
         private fun toV6(s: Sql) {

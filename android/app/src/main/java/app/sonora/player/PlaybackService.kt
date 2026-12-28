@@ -93,11 +93,16 @@ class PlaybackService : MediaSessionService() {
         player.repeatMode = prefs.getInt("repeat", Player.REPEAT_MODE_OFF)
         player.shuffleModeEnabled = prefs.getBoolean("shuffle", false)
         var failures = 0
+        // Another object every time a song begins.
+        var turn = Any(); var turnOf: String? = null; var looked = 0L
+        val listener = Listener { song, month, plays, ms -> scope.launch(Dispatchers.IO) { Db.get().hear(song, month, plays, ms) } }
         val retried = mutableMapOf<String, Int>()
         var offline = false
         val tail = Tail(player)
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED || turnOf != mediaItem?.mediaId) turn = Any()
+                turnOf = mediaItem?.mediaId
                 saveQueue(player)
                 Eq.playing(mediaItem?.mediaId, "${mediaItem?.mediaMetadata?.title ?: ""}")
                 buttons(player)
@@ -120,7 +125,8 @@ class PlaybackService : MediaSessionService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) { failures = 0; retried.clear() }
                 saveQueue(player)
-                if (!isPlaying) bookmark(player, true)
+                if (!isPlaying) { bookmark(player, true); listener.save() }
+                looked = 0
                 Widget.show(this@PlaybackService, player)
             }
 
@@ -172,6 +178,10 @@ class PlaybackService : MediaSessionService() {
                 val length = player.duration.takeIf { it > 0 }
                 val at = player.currentPosition
                 val end = length?.let { Skips.end(key, it) }
+                val now = android.os.SystemClock.elapsedRealtime()
+                // The loop comes by ten times a second. A longer gap was no listening, and a jump in the song is none either.
+                if (looked > 0 && now - looked < 3000) { val passed = (now - looked).toDouble(); listener.tick(turn, key, if (end == null) 0 else (end - Skips.start(key)).coerceAtLeast(1), passed, passed * player.playbackParameters.speed) }
+                looked = now
                 if (end != null && end < length - 1000 && at >= end) { next(player); continue }
                 Skips.at(key, at)?.let { s -> if (length == null || s.to < length - 1000) player.seekTo(s.to) else next(player) }
                 if (end != null) tail.watch(at, end)

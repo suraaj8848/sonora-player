@@ -101,6 +101,8 @@ fun main(args: Array<String>) {
     // Whoever asks first for this gives the window its name in the taskbar, so it must be here and not in some other thread.
     java.awt.Toolkit.getDefaultToolkit()
     val engine = startApp()
+    Updating.quit = { over = true }
+    Updating.clean()
     leaveSafely(engine)
     val vm = PlayerVm(MainScope(), engine)
     if (!windows) Mpris.start(engine, ::open)

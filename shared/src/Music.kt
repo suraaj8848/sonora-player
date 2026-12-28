@@ -122,6 +122,12 @@ object Music {
         }
     }
 
+    /** One page of a mix. `list` is its name, `video` the song it goes on from. */
+    suspend fun mix(list: String, video: String?, token: String?): Sheet = withContext(Dispatchers.IO) {
+        if (token != null) parse(ask("next", "continuation" to token, "playlistId" to list, "isAudioOnly" to true), "next")
+        else parse(ask("next", "videoId" to video, "playlistId" to list, "isAudioOnly" to true), "next")
+    }
+
     /** Songs that go well with this one. The song itself is not among them. */
     suspend fun radio(s: Song): List<Song> = withContext(Dispatchers.IO) {
         parse(ask("next", "videoId" to s.id, "playlistId" to "RDAMVM${s.id}", "isAudioOnly" to true)).songs.filter { it.key != s.key }

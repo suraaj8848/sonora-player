@@ -9,6 +9,11 @@ pub enum Query {
         playlist: Option<String>,
     },
     YoutubePlaylist(String),
+    /// A mix: a list that YouTube makes up around a song and that never ends.
+    YoutubeMix {
+        list: String,
+        video: Option<String>,
+    },
     /// An artist, album or podcast on YouTube Music.
     YoutubePage(String),
     SpotifyTrack(String),
@@ -21,8 +26,26 @@ fn valid_id(s: &str) -> bool {
     (2..=128).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+/// Lists that begin with RDCLAK are ordinary ones, made by YouTube Music's own people.
+fn is_mix(list: &str) -> bool {
+    list.starts_with("RD") && !list.starts_with("RDCLAK")
+}
+
+/// The song a mix grew from. Often its id is the end of the name of the list.
+fn mix(list: String, video: Option<&str>) -> Query {
+    let own = ["RDAMVM", "RDMM", "RD"].iter().find_map(|p| list.strip_prefix(p).filter(|r| r.len() == 11));
+    let video = video.or(own).filter(|v| v.len() == 11 && valid_id(v)).map(String::from);
+    Query::YoutubeMix { list, video }
+}
+
 fn video(id: &str, playlist: Option<String>) -> Option<Query> {
-    (id.len() == 11 && valid_id(id)).then(|| Query::YoutubeVideo { id: id.into(), playlist })
+    if id.len() != 11 || !valid_id(id) {
+        return None;
+    }
+    Some(match playlist {
+        Some(l) if is_mix(&l) => mix(l, Some(id)),
+        playlist => Query::YoutubeVideo { id: id.into(), playlist },
+    })
 }
 
 fn spotify(kind: &str, id: &str) -> Option<Query> {
@@ -72,7 +95,7 @@ pub fn parse(input: &str) -> Query {
     let found = if is_youtube {
         match parts.as_slice() {
             ["watch"] => param("v").and_then(|v| video(v, list)),
-            ["playlist"] => list.map(Query::YoutubePlaylist),
+            ["playlist"] => list.map(|l| if is_mix(&l) { mix(l, None) } else { Query::YoutubePlaylist(l) }),
             ["channel" | "browse", id, ..] => {
                 (["UC", "MPREb_", "MPSP", "VL"].iter().any(|p| id.starts_with(p)) && valid_id(id))
                     .then(|| Query::YoutubePage((*id).into()))
@@ -120,6 +143,28 @@ mod tests {
         );
         let odd = "https://music.youtube.com/browse/FEmusic_library";
         assert_eq!(parse(odd), Query::UnsupportedLink(odd.into()));
+    }
+
+    #[test]
+    fn mixes_are_not_playlists() {
+        let mix = |list: &str, video: Option<&str>| Query::YoutubeMix { list: list.into(), video: video.map(Into::into) };
+        let own = format!("RD{V}");
+        for u in [
+            format!("https://www.youtube.com/watch?v={V}&list={own}&start_radio=1"),
+            format!("https://youtu.be/{V}?list={own}"),
+            format!("https://www.youtube.com/playlist?list={own}"),
+        ] {
+            assert_eq!(parse(&u), mix(&own, Some(V)), "{u}");
+        }
+        let radio = format!("RDAMVM{V}");
+        assert_eq!(parse(&format!("https://music.youtube.com/playlist?list={radio}")), mix(&radio, Some(V)));
+        assert_eq!(parse(&format!("https://music.youtube.com/watch?v={V}&list=RDMM")), mix("RDMM", Some(V)));
+        assert_eq!(parse("https://music.youtube.com/playlist?list=RDTMAK5uy_abc"), mix("RDTMAK5uy_abc", None));
+        let made = "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs";
+        assert_eq!(
+            parse(&format!("https://music.youtube.com/playlist?list={made}")),
+            Query::YoutubePlaylist(made.into())
+        );
     }
 
     #[test]

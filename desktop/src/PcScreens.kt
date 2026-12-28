@@ -157,6 +157,13 @@ fun rememberFilePicker(pictures: Boolean = false, picked: (PickedFile) -> Unit):
     if (c.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) c.selectedFile.let { f -> picked(PickedFile(f.name) { f.inputStream() }) }
 }
 
+/** Asks where a file should go, and writes it there. */
+@Composable
+fun rememberFileSaver(done: (Boolean) -> Unit): (name: String, bytes: ByteArray) -> Unit = { name, bytes ->
+    val c = JFileChooser(System.getProperty("user.home")).apply { dialogTitle = "Save the backup"; selectedFile = java.io.File(currentDirectory, name) }
+    if (c.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) done(runCatching { c.selectedFile.writeBytes(bytes) }.isSuccess)
+}
+
 private const val W = 1280
 private const val H = 720
 private const val FPS = 30

@@ -21,7 +21,7 @@ interface Remote {
  * screen can forget to report one. The newest edit of each fact wins, on every device alike.
  *
  * Facts: `l:` playlist, `i:` song in a playlist, `o:` order of a playlist, `k:` liked song, `p:` play count of one
- * device, `r:` what one device was last playing, `s:` a saved artist, album, podcast or playlist. Notes from the
+ * device and what was heard in which month, `r:` what one device was last playing, `s:` a saved artist, album, podcast or playlist. Notes from the
  * `extra` table: `c:` pin, cover and source of a playlist, `n:` songs seen in that source, `t:` trim, `e:` equalizer
  * and `b:` place of a song.
  */
@@ -155,8 +155,15 @@ class SyncEngine(private val db: Db, val device: String, private val now: () -> 
         for ((id, e) in mirror) if (id.startsWith("i:") && e.data != null) id.split(':', limit = 3).let { facts.getOrPut(it[1]) { mutableListOf() } += it[2] to JSONObject(e.data).getLong("pos") }
         for ((uid, keys) in order) if (sorted(facts[uid].orEmpty(), mirror["o:$uid"]?.data) != keys) write("o:$uid", JSONObject().put("keys", keys.joinToString(" ")).toString())
 
-        sql.rows("SELECT song, count, last FROM plays WHERE song LIKE 'yt:%'") { Triple(it.str(0), it.long(1), it.long(2)) }.forEach { (key, count, last) ->
-            tracks[key]?.let { s -> put("p:$device:$key", "count", count) { songJson(s).put("last", last) } }
+        val counts = sql.rows("SELECT song, count, last FROM plays WHERE song LIKE 'yt:%'") { it.str(0) to (it.long(1) to it.long(2)) }.toMap()
+        val months = sql.rows("SELECT month, song, plays, ms FROM heard WHERE dev='' AND song LIKE 'yt:%'") { Heard(it.str(0), it.str(1), it.int(2), it.long(3)) }.groupBy { it.song }
+        // The months go along with the count, so older versions on the other side simply pass them on.
+        (counts.keys + months.keys).forEach { key ->
+            val s = tracks[key] ?: return@forEach
+            val (count, last) = counts[key] ?: (0L to 0L)
+            val heard = months[key]?.let(Recap::pack).orEmpty()
+            val old = mirror["p:$device:$key"]?.data?.let(::JSONObject)
+            if (old == null || old.optLong("count") != count || old.optString("m") != heard) write("p:$device:$key", songJson(s).put("last", last).put("count", count).apply { if (heard.isNotEmpty()) put("m", heard) }.toString())
         }
         text("SELECT data FROM resume WHERE dev=?", device)?.let { if (mirror["r:$device"]?.data != it) write("r:$device", it) }
         if (fresh) meta("fresh", "0")
@@ -241,6 +248,7 @@ class SyncEngine(private val db: Db, val device: String, private val now: () -> 
                 val (_, dev, key) = e.id.split(':', limit = 3)
                 val o = JSONObject(e.data)
                 keepTrack(key, o)
+                db.heardAtLeast(if (dev == device) "" else dev, Recap.unpack(key, o.optString("m")))
                 if (dev != device) sql.exec("INSERT OR REPLACE INTO plays_other VALUES(?,?,?,?)", dev, key, o.getLong("count"), o.getLong("last")) else {
                     // This device's own history, back after a reinstall.
                     sql.exec("INSERT OR IGNORE INTO plays VALUES(?,0,0)", key)

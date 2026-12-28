@@ -35,6 +35,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -98,6 +102,7 @@ object Platform {
     const val canShare = true
     val wallpaperColours = Build.VERSION.SDK_INT >= 31
     val code = BuildConfig.VERSION_CODE.toLong()
+    const val version = BuildConfig.VERSION_NAME
     val cache: File get() = app.cacheDir
     val deviceName: String get() = Build.MODEL.take(60)
     private val net get() = app.getSystemService(ConnectivityManager::class.java)
@@ -290,6 +295,18 @@ fun rememberFilePicker(pictures: Boolean = false, picked: (PickedFile) -> Unit):
         picked(PickedFile(name) { r.openInputStream(uri) ?: throw IOException("No file") })
     }
     return { launcher.launch(arrayOf(if (pictures) "image/*" else "*/*")) }
+}
+
+/** Asks where a file should go, and writes it there. */
+@Composable
+fun rememberFileSaver(done: (Boolean) -> Unit): (name: String, bytes: ByteArray) -> Unit {
+    val waiting = remember { arrayOfNulls<ByteArray>(1) }
+    val scope = rememberCoroutineScope()
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val b = waiting[0]; waiting[0] = null
+        if (uri != null && b != null) scope.launch { done(withContext(Dispatchers.IO) { runCatching { Platform.app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(b) } }.isSuccess }) }
+    }
+    return { name, bytes -> waiting[0] = bytes; launcher.launch(name) }
 }
 
 @Composable

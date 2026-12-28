@@ -307,7 +307,10 @@ fn token(continuations: &Value) -> Option<String> {
     continuations
         .as_array()?
         .iter()
-        .find_map(|c| c["nextContinuationData"]["continuation"].as_str())
+        // A mix calls it by another name.
+        .find_map(|c| {
+            ["nextContinuationData", "nextRadioContinuationData"].iter().find_map(|k| c[k]["continuation"].as_str())
+        })
         .map(Into::into)
 }
 
@@ -565,6 +568,21 @@ mod tests {
             (t["by"].as_str(), t["ms"].as_u64(), t["a"].as_str()),
             (Some("Someone"), Some(249_000), Some("https://yt3.googleusercontent.com/x=w400-h400-l90-rj"))
         );
+    }
+
+    #[test]
+    fn a_mix_goes_on() {
+        let song = |id: &str| {
+            json!({"playlistPanelVideoRenderer": {"videoId": id, "title": {"runs": [{"text": "T"}]},
+                "longBylineText": {"runs": [{"text": "A"}]}, "lengthText": {"runs": [{"text": "3:00"}]}}})
+        };
+        let more = json!([{"nextRadioContinuationData": {"continuation": "MORE"}}]);
+        let first = parsed(json!({"contents": {"playlistPanelRenderer": {"contents": [song("aaaaaaaaaaa")], "continuations": more}}}));
+        let second = parsed(json!({"continuationContents": {"playlistPanelContinuation": {"contents": [song("bbbbbbbbbbb")], "continuations": more}}}));
+        for (page, id) in [(first, "aaaaaaaaaaa"), (second, "bbbbbbbbbbb")] {
+            assert_eq!(page["shelves"][0]["tiles"][0]["v"], id);
+            assert_eq!(page["after"], "MORE");
+        }
     }
 
     #[test]

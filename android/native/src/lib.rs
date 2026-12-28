@@ -134,6 +134,7 @@ pub extern "system" fn Java_app_sonora_player_Native_parseLink(
         Query::Search(q) => ("search", q),
         Query::YoutubeVideo { id, .. } => ("video", id),
         Query::YoutubePlaylist(id) => ("playlist", id),
+        Query::YoutubeMix { list, video } => ("mix", format!("{list} {}", video.unwrap_or_default())),
         Query::YoutubePage(id) => ("page", id),
         Query::SpotifyTrack(id) => ("spotify-track", id),
         Query::SpotifyAlbum(id) => ("spotify-album", id),

@@ -116,6 +116,9 @@ class PcEngine : Engine {
         var failures = 0
         var next: Ready? = null
         var counted: Slot? = null
+        // Another object every time a song begins.
+        var turn = Any()
+        val listener = Listener { song, month, plays, ms -> scope.launch { Db.get().hear(song, month, plays, ms) } }
         var speaker = try { Speaker.open() } catch (e: IOException) { Messages.show(e.message!!); wanted.value = false; opening = false; return show() }
         val eq = Native.create(RATE, 2)
         var applied: EqSettings? = null
@@ -156,6 +159,7 @@ class PcEngine : Engine {
                         if (!wanted.value) {
                             val behind = speaker.behind()
                             speaker.flush()
+                            listener.save()
                             val heard = from + (played - behind) * 1000.0 / RATE * v.speed
                             still(heard.toLong().coerceAtLeast(0))
                             wanted.first { it }
@@ -166,7 +170,7 @@ class PcEngine : Engine {
                         val size = v.read(chunk)
                         currentCoroutineContext().ensureActive()
                         if (size == 0) break
-                        if (opening) { opening = false; show(); if (counted !== slot) { counted = slot; val k = slot.song.key; scope.launch { Db.get().countPlay(k); Downloads.bump(); Link.touch() } } }
+                        if (opening) { opening = false; show(); if (counted !== slot) { counted = slot; turn = Any(); val k = slot.song.key; scope.launch { Db.get().countPlay(k); Downloads.bump(); Link.touch() } } }
                         failures = 0
                         val length = length(slot)
                         val stop = if (length > 0) Skips.end(slot.song.key, length) else Long.MAX_VALUE
@@ -184,6 +188,8 @@ class PcEngine : Engine {
                         if (history.size > 60) history.removeFirst()
                         send(chunk, size)
                         played += size / FRAME
+                        val passed = size / FRAME * 1000.0 / RATE
+                        listener.tick(turn, slot.song.key, if (length > 0) (stop - Skips.start(slot.song.key)).coerceAtLeast(1) else 0, passed, passed * v.speed)
                         val end = from + played * 1000.0 / RATE * v.speed
                         clock = Clock(end - speaker.behind() * 1000.0 / RATE * v.speed, System.nanoTime(), v.speed, true, end)
                         // The next song is opened early, so there is no gap.
@@ -260,6 +266,7 @@ class PcEngine : Engine {
                 show(); save()
             }
         } finally {
+            listener.save()
             next?.voice?.close()
             voice?.close()
             speaker.close()
@@ -358,6 +365,7 @@ class PcEngine : Engine {
     private fun restart(s: Slot) { Places.forget(s.song.key); still(0); load(s, 0) }
     override fun seek(ms: Long): Unit = synchronized(this) { ended = false; if (ms <= 0) restart(current ?: return) else load(current ?: return, ms.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
     override fun jump(index: Int): Unit = synchronized(this) { load(queue.getOrNull(index) ?: return, 0, true) }
+    override fun again(): Unit = synchronized(this) { load(current ?: return, 0) }
     override fun shuffle(on: Boolean): Unit = synchronized(this) { shuffled = on; saved["shuffle"] = "$on"; arrange(current); show() }
     override fun repeat(mode: Int): Unit = synchronized(this) { repeat = mode; saved["repeat"] = "$mode"; show() }
     override fun speed(speed: Float, pitch: Float): Unit = synchronized(this) {

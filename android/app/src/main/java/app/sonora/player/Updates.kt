@@ -54,14 +54,17 @@ object Updates {
 
     /** One press does everything. The first time, Android wants the user to allow updates from this app. */
     fun press(c: Context) {
-        if (progress.value != null) return
-        if (PhoneLink.offer.value != null && !canInstall(c)) {
+        if (progress.value != null || Versions.progress.value != null) return
+        if ((PhoneLink.offer.value != null || Versions.offer.value != null) && !canInstall(c)) {
             wanted = true
             // On top of Android's page, which covers the app's own messages. Newer versions say “Always allow”.
             android.widget.Toast.makeText(c, "Pick “Always allow” or “Allow from this source”, then go back.", android.widget.Toast.LENGTH_LONG).show()
             return c.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.fromParts("package", c.packageName, null)))
         }
         wanted = false
+        // The PC is nearer. The internet is asked when it has the newer version, or when there is no PC.
+        val near = PhoneLink.offer.value?.first; val far = Versions.offer.value
+        if (near == null || far != null && Versions.newer(far.version, near)) return Versions.press { f -> Updating.check(c, f); install(c.applicationContext, f) }
         progress.value = "Preparing…"
         scope.launch { try { Messages.show(run(c.applicationContext)) } finally { progress.value = null } }
     }

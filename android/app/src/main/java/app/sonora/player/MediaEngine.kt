@@ -71,6 +71,7 @@ class MediaEngine(context: Context) : Engine {
     override fun previous() { controller?.seekToPrevious() }
     override fun seek(ms: Long) { controller?.seekTo(ms) }
     override fun jump(index: Int) { controller?.let { it.seekToDefaultPosition(index); it.prepare(); it.play() } }
+    override fun again() { controller?.let { it.seekToDefaultPosition(it.currentMediaItemIndex); it.prepare() } }
     override fun shuffle(on: Boolean) { controller?.shuffleModeEnabled = on }
     override fun repeat(mode: Int) { controller?.repeatMode = mode }
     override fun speed(speed: Float, pitch: Float) { controller?.playbackParameters = PlaybackParameters(speed, pitch) }

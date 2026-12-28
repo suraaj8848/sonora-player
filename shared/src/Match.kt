@@ -22,7 +22,7 @@ object Match {
     private fun plain(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFKD)
         .filterNot { it.code <= 0x370 && Character.getType(it) == Character.NON_SPACING_MARK.toInt() }
         .replace("&", " and ").replace("'", "").replace("’", "")
-    private fun words(s: String) = plain(s).split(GAP).filter { it.isNotEmpty() }
+    fun words(s: String) = plain(s).split(GAP).filter { it.isNotEmpty() }
     private fun tight(s: String) = words(s).joinToString("")
     private fun latin(s: String) = plain(s).any { it in 'a'..'z' }
     /** The title without additions such as "(feat. Sia)" or "- Remastered 2011". */
@@ -71,4 +71,62 @@ object Match {
     /** The best of these, or null if none is the song. */
     fun best(w: Wanted, found: List<Song>, video: Boolean = false): Scored? = found.take(20).withIndex()
         .mapNotNull { (i, s) -> points(w, s, video)?.let { Scored(it - i * 0.5, s) } }.maxByOrNull { it.points }
+
+    // ---- The same song more than once in a list
+
+    /** `version` is empty for the plain song, otherwise "Live" or "Remix". */
+    class Twin(val song: Song, val version: String)
+
+    private val DASH = Regex("\\s[-–—|]\\s")
+    private val PLAIN = setOf("remaster", "remastered", "version", "single", "album", "mono", "stereo", "from", "feat", "ft", "with", "bonus", "track", "original", "official", "video", "audio", "lyrics", "lyric", "hd", "4k", "radio", "deluxe", "anniversary", "edition", "soundtrack")
+    private fun names(s: String) = s.split(NAMES).map { n -> words(plain(n).replace(LEAD, "")).filter { it !in CHANNEL }.joinToString("") }.filter { it.isNotEmpty() && it != "unknownartist" && it != "various" }.toSet()
+
+    private class Card(val song: Song, val title: String, val names: Set<String>, val version: String)
+    /** What a song is called and by whom, also when the title is "Artist - Title" or "Title - Live at Wembley". */
+    private fun card(s: Song): Card {
+        val by = names(s.artist)
+        val parts = s.title.split(DASH, limit = 2).map { it.trim() }.filter { it.isNotEmpty() }
+        val more = if (parts.size == 2) words(parts[1].replace(Regex("[()\\[\\]]"), " ")) else emptyList()
+        var title = parts.firstOrNull() ?: s.title; var names = by
+        if (parts.size == 2) {
+            val note = more.any { it in KINDS || it in PLAIN } && core(parts[1]).any { it in KINDS || it in PLAIN || it.all(Char::isDigit) }
+            when {
+                names(parts[0]).let { it.isNotEmpty() && by.containsAll(it) } -> title = parts[1]
+                note || names(parts[1]).let { it.isNotEmpty() && by.containsAll(it) } -> Unit
+                // Somebody else's channel: the artist stands in front.
+                else -> { title = parts[1]; names = by + names(parts[0]) }
+            }
+        }
+        val own = core(title)
+        val kinds = (words(s.title) - own.toSet()).filter { it in KINDS }.distinct()
+        return Card(s, own.joinToString(""), names, kinds.joinToString(", ") { it.replaceFirstChar(Char::uppercase) })
+    }
+
+    /** Songs that are in the list more than once, other versions of them included. The same title by somebody else is another song. */
+    fun twins(list: List<Song>): List<List<Twin>> = list.map(::card).filter { it.title.isNotEmpty() }.groupBy { it.title }.values.filter { it.size > 1 }.flatMap { same ->
+        val groups = ArrayList<MutableList<Card>>()
+        for (c in same) {
+            fun fits(o: Card) = if (c.names.isEmpty() || o.names.isEmpty()) c.song.durationMs > 0 && abs(c.song.durationMs - o.song.durationMs) <= 2000
+                else c.names.any { a -> o.names.any { b -> a == b || a.length > 4 && b.length > 4 && (a in b || b in a) } }
+            val near = groups.filter { g -> g.any(::fits) }
+            val home = near.firstOrNull() ?: ArrayList<Card>().also { groups += it }
+            near.drop(1).forEach { home += it; groups.remove(it) }
+            home += c
+        }
+        val place = same.withIndex().associate { (i, c) -> c to i }
+        groups.filter { it.size > 1 }.map { g -> g.sortedBy { place[it] }.map { Twin(it.song, it.version) } }
+    }
+
+    /** The copies nobody needs: of songs that are the same recording, all but the first or the one that is downloaded. */
+    fun extra(group: List<Twin>): List<Song> = group.groupBy { it.version }.values.flatMap { l ->
+        val left = l.map { it.song }.toMutableList(); val out = ArrayList<Song>()
+        while (left.isNotEmpty()) {
+            val a = left.removeAt(0)
+            val same = left.filter { a.durationMs == 0L || it.durationMs == 0L || abs(a.durationMs - it.durationMs) <= 3000 }
+            left -= same.toSet()
+            val all = listOf(a) + same
+            out += all - (all.firstOrNull { it.downloaded || !it.online } ?: a)
+        }
+        out
+    }
 }
