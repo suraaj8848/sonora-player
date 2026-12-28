@@ -338,7 +338,7 @@ fun SongMenu(vm: PlayerVm, s: Song, playlist: Playlist?, close: () -> Unit) {
                 if (Platform.canShare) row(Icons.Default.Share, "Share") { Platform.share(s.link) }
             }
             if (!Places.long(s.durationMs)) row(Icons.Default.ContentCut, "Trim start and end", keep = true) { trimming = true }
-            if (s.online) row(Icons.Default.FindReplace, "Wrong song? Pick another") { vm.over = Over.Swap(s, playlist) }
+            if (s.online || playlist != null) row(Icons.Default.FindReplace, "Wrong song? Pick another") { vm.over = Over.Swap(s, playlist) }
             if (playlist != null) {
                 row(Icons.Default.ArrowUpward, "Move up") { vm.move(playlist, s, -1) }
                 row(Icons.Default.ArrowDownward, "Move down") { vm.move(playlist, s, 1) }

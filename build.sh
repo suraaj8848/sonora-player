@@ -71,6 +71,9 @@ fakeroot bash -c '
   sed -i -e "\$ a Keywords=music;player;music player;audio;sound;song;songs;mp3;playlist;media;spotify;youtube;equalizer;\nStartupWMClass=app-sonora-player-MainKt" -e "/^MimeType=/d; s/^Name=.*/Name=Sonora\nGenericName=Music Player/; s/^Categories=.*/Categories=AudioVideo;Audio;Player;/" "$2/p/opt/sonora/lib/sonora-sonora.desktop"
   chmod 755 "$2/p/opt/sonora/lib/app/resources/tools/node"
   sed -i "/^set -e\$/r desktop/quit-first.sh" "$2/p/DEBIAN/preinst" "$2/p/DEBIAN/prerm"
+  # A system without a menu can still have Sonora. Otherwise the package would stay half installed there.
+  sed -i '/^xdg-desktop-menu /s/$/ || true/' "$2/p/DEBIAN/postinst" "$2/p/DEBIAN/prerm"
+  grep -q "^xdg-desktop-menu install .*|| true" "$2/p/DEBIAN/postinst" || { echo "The package needs a menu"; exit 1; }
   grep -q "pkill -KILL" "$2/p/DEBIAN/preinst" && grep -q "pkill -KILL" "$2/p/DEBIAN/prerm" || { echo "The package does not quit Sonora first"; exit 1; }
   diff -r desktop/resources/linux-x64 "$2/p/opt/sonora/lib/app/resources" || { echo "The package holds old files"; exit 1; }
   mkdir -p "$3"; dpkg-deb --threads-max=4 -Zxz -b "$2/p" "$3/sonora_$4_amd64.deb"

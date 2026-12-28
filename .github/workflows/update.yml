@@ -67,6 +67,10 @@ jobs:
           gh run download $OLD_RUN -n linux -D old; sudo apt-get update -q > /dev/null; sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 libglib2.0-bin pulseaudio pulseaudio-utils libgl1 policykit-1 > /dev/null || sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 pulseaudio pulseaudio-utils libgl1 polkitd pkexec > /dev/null
           pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=silent rate=48000 channels=2"
           python3 -m http.server 8123 --bind 127.0.0.1 -d give/feed > /tmp/feed.log 2>&1 &
+          # This machine is a server without a menu. The new package installs there too; the old one needs a menu, as every desktop has.
+          sudo apt-get install -yq ./give/new.deb > /tmp/plain.log 2>&1 && echo "ok   installs without a desktop" || { echo "FAIL installs without a desktop"; tail -20 /tmp/plain.log; exit 1; }
+          sudo apt-get purge -yq sonora > /tmp/plain.log 2>&1 && echo "ok   and can be removed" || { echo "FAIL removing"; tail -20 /tmp/plain.log; exit 1; }
+          sudo mkdir -p /usr/share/applications /usr/share/desktop-directories /etc/xdg/menus/applications-merged
           xvfb-run -a -s "-screen 0 1280x840x24" dbus-run-session -- bash -c 'openbox & sleep 1; python3 tests/update/linux.py old/sonora_0.7.3_amd64.deb give/new.deb "$(cat give/next)" http://127.0.0.1:8123 pictures'; r=$?; cat /tmp/update-home/data/update/log 2> /dev/null; tail -20 /tmp/feed.log; exit $r
       - uses: actions/upload-artifact@v4
         if: always()

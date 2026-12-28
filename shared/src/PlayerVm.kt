@@ -715,7 +715,7 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
             val (what, value) = (Native.parseLink(link) ?: "empty|").split('|', limit = 2)
             if (what != "spotify-playlist" && what != "spotify-album") return null to "That is not a link to a Spotify playlist."
             val kind = what.removePrefix("spotify-")
-            Online.spotify(kind, value).second.also { if (it.isNotEmpty()) withContext(Dispatchers.IO) { db.note(p.id, "sp", "$kind/$value") } }
+            Online.spotify(kind, value).second.also { if (it.isNotEmpty()) change { db.note(p.id, "sp", "$kind/$value") }.join() }
         }
         val mine = resolve(playlists.find { it.id == p.id }?.keys.orEmpty())
         if (wanted.isEmpty()) null to if (file != null) "No songs were found in that file." else "Spotify shows no songs for that link."
