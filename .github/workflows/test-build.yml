@@ -112,6 +112,9 @@ jobs:
             echo "== $c"; timeout 500 $adb shell am instrument -w -e class $P.$c -e tests_regex "'^(?!.*#live).*'" $P.debug.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/$c.log | grep -vE "^\s+at |^$" | tail -40 | cut -c1-300
           done
           bad=0; for c in EngineTest ShuffleTest LibraryTest SyncTest ServiceTest OnlineTest; do grep -q "^OK (" /tmp/$c.log || { echo "PROBLEM $c"; bad=1; }; done
+          # This one stopped once without a reason, so it is looked at more often, with what Android says about the sound.
+          for n in $(seq 1 10); do $adb logcat -c; timeout 200 $adb shell am instrument -w -e class $P.ServiceTest#trimsAreKeptAndTheTimerStopsAfterTheSong $P.debug.test/androidx.test.runner.AndroidJUnitRunner > /tmp/again.log
+            if grep -q "^OK (" /tmp/again.log; then echo "again $n: OK"; else echo "again $n: FAIL"; grep -m1 "not reached" /tmp/again.log; $adb logcat -d | grep -iE "AudioFocus|MediaFocus|AudioTrack|AudioFlinger|ExoPlayer|sonora" | tail -40 | cut -c1-260; bad=$((bad+1)); fi; done
           # The app itself: starts, and survives a storm of random touches.
           $adb logcat -c; $adb shell monkey -p $P.debug -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 8
           $adb shell monkey -p $P.debug --throttle 60 --pct-syskeys 0 -s 7 4000 | tail -3

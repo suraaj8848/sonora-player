@@ -25,7 +25,7 @@ class ServiceTest {
     private val c = i.targetContext
     private lateinit var p: MediaController
     private fun <T> main(f: () -> T): T { var r: T? = null; i.runOnMainSync { r = f() }; @Suppress("UNCHECKED_CAST") return r as T }
-    private fun until(what: String, seconds: Int = 12, f: () -> Boolean) { repeat(seconds * 20) { if (main(f)) return; Thread.sleep(50) }; throw AssertionError("not reached: $what. at ${main { "${p.currentMediaItemIndex} ${p.currentPosition} playing=${p.isPlaying} ${p.playerError}" }}") }
+    private fun until(what: String, seconds: Int = 12, f: () -> Boolean) { repeat(seconds * 20) { if (main(f)) return; Thread.sleep(50) }; throw AssertionError("not reached: $what. at ${main { "${p.currentMediaItemIndex} ${p.currentPosition} playing=${p.isPlaying} wanted=${p.playWhenReady} held=${p.playbackSuppressionReason} state=${p.playbackState} ${p.playerError}" }}") }
     private val made = ArrayList<Song>()
 
     /** A tone as a WAV file inside the app. */
