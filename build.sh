@@ -79,5 +79,5 @@ fakeroot bash -c '
 cp "$res/phone/arm64-v8a.apk" "out/Sonora-$v.apk"
 cp "$res/phone/armeabi-v7a.apk" "out/Sonora-$v-old-32bit-phones.apk"
 code=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["versionCode"])' "$res/phone/update.json")
-if command -v makensis > /dev/null && command -v x86_64-w64-mingw32-gcc > /dev/null; then windows/build.sh "$v" "$code"; else echo "No Windows version: the packages nsis and gcc-mingw-w64-x86-64-win32 are missing"; fi
+if command -v makensis > /dev/null && { [ -n "${KALI:-}" ] || command -v x86_64-w64-mingw32-gcc > /dev/null; }; then windows/build.sh "$v" "$code"; else echo "No Windows version: the packages nsis and gcc-mingw-w64-x86-64-win32 are missing"; fi
 ls -la out
