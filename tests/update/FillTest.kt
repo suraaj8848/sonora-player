@@ -19,6 +19,8 @@ class FillTest {
         (5..25).forEach { db.setLiked(song(it).key, true) }; repeat(4) { db.countPlay(song(3).key) }; db.setExtra("t:${song(1).key}", "{\"a\":5000,\"z\":0}"); db.save(Saved(Ref("VLPLfill"), "Theirs", "x", null, false))
         file.writeBytes(ByteArray(5000) { 7 }); db.startBatch("p:$b", "Köln 🎵", listOf(song(7).key)); db.pauseBatches(listOf("p:$b"), true); db.setDownload(song(7).key, Download.DONE, 100, "file:${file.path}", size = 5000)
         db.deletePlaylist(db.createPlaylist("Old one").also { db.setItems(it, listOf(song(2).key)) }); Platform.settings("ui").run { this["accent"] = "3"; this["fade"] = "4" }; Secrets.save("not-a-real-key", "yt")
+        // Android writes settings to the disk a moment later, and this app ends with the test.
+        Thread.sleep(2000)
     }
 
     @Test fun check() { assumeTrue(arguments.getString("step") == "check"); val db = Db.get(); val l = db.playlists().associateBy { it.name }

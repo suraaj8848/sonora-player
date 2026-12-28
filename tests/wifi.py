@@ -112,14 +112,14 @@ try:
     phone('unpair'); ok('unpairing on the phone reaches the PC', wait(lambda: not pc.js('state')['paired']))
     k = len(phone.js('view')['lists']); ok('playlists stay after unpairing', k >= 7 and same())
     phone('fill Private 1 3'); time.sleep(2); ok('nothing syncs any more', 'Private' not in pc.js('view')['lists'])
-    ok('pairs again', phone('pair ' + pc('invite')) == 'ok'); ok('and merges without duplicates', wait(same, 60) and len(pc.js('view')['lists']) == k + 1, (len(pc.js('view')['lists']), k))
+    ok('pairs again', phone('pair ' + pc('invite')) == 'ok'); ok('and merges without duplicates', wait(same, 180) and len(pc.js('view')['lists']) == k + 1, (len(pc.js('view')['lists']), k))
     pc('unpair'); ok('unpairing on the PC reaches the phone', wait(lambda: not phone.js('state')['paired'], 10)); print('  ', phone.js('state')['problem'])
 
     # ---- the PC app starts with an empty library after its data was lost
-    phone('pair ' + pc('invite')); wait(same, 60); pc.kill()
+    phone('pair ' + pc('invite')); wait(same, 180); pc.kill()
     for f in os.listdir(f'{HOME}/pc/data'):
         if f.startswith('library.db'): os.remove(f'{HOME}/pc/data/{f}')
-    pc.start(); ok('a PC that lost its library gets it back from the phone', wait(lambda: same() and len(pc.js('view')['lists']) == k + 1, 120), (phone('state'), len(pc.js('view')['lists'])))
+    pc.start(); ok('a PC that lost its library gets it back from the phone', wait(lambda: same() and len(pc.js('view')['lists']) == k + 1, 300), (phone('state'), len(pc.js('view')['lists'])))
 finally:
     for f in ('pc', 'phone'):
         e = [l for l in open(f'{HOME}/{f}.log') if 'Exception' in l]

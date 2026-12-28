@@ -254,6 +254,11 @@ class NewsTest {
         assertEquals("My Mix", MixLink.read("RDMMabc ", 5) { _, _, x -> Tube(9).page(x) }.name)
     }
 
+    @Test fun aPersonalMixGoesOnAsTheMixOfItsSong() = runBlocking {
+        val t = Tube(300); val asked = ArrayList<String>(); val first = t.page(null).songs.first()
+        val r = MixLink.read("RDMM ${first.id}", 100) { l, v, x -> asked += l; if (l == "RDMM") Sheet(listOf(Shelf("", "rows", null, listOf(Music.tile(first))))) else { assertEquals(first.id, v); t.page(x) } }
+        assertEquals("My Mix", r.name); assertEquals(100, r.songs.size); assertEquals(100, r.songs.distinctBy { it.key }.size); assertEquals("RDMM", asked.first()); assertTrue(asked.drop(1).all { it == "RDAMVM${first.id}" })
+    }
     @Test fun aMixThatBreaksOffIsStillAMix() = runBlocking {
         val t = Tube(900, 2); val r = MixLink.read("RDabc x", 500) { _, _, x -> t.page(x) }; assertEquals(100, r.songs.size); assertTrue(r.why != null)
         for (e in listOf(Tube(900, 2, UnknownHostException("x")), Tube(900, 0))) try { MixLink.read("RDabc x", 500) { _, _, x -> e.page(x) }; fail("no error") } catch (x: IOException) { assertEquals(e.error, x) }

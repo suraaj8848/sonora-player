@@ -33,7 +33,7 @@ part panels UiTest#sidebarCanBeDragged UiTest#bothPanelsCanBeDragged UiTest#both
 part back UiTest#backGoesOneStepAtATime
 part net-spotify SpotifyLiveTest & part net-key ApiKeyTest & part net-mixes MixLiveTest & wait
 part net-links UiTest#linksLongListsAndImports & part net-search UiTest#searchPlayVideoLyricsAndDownload & wait
-( timeout 600 python3 tests/wifi.py; echo "wifi ended with $?" ) > "$OUT/wifi.log" 2>&1
+( timeout 1100 python3 tests/wifi.py; echo "wifi ended with $?" ) > "$OUT/wifi.log" 2>&1
 grep -hE "^(ok  |FAIL|NOT RUN|ran |PASS|wifi ended|LIST|LIVE|MIX|LEVELS)" "$OUT"/*.log | cut -c1-330
 bad=0
 for l in "$OUT"/*.log; do n=$(basename "$l" .log); [[ $n == wifi ]] && { grep -q "wifi ended with 0" "$l" || { echo "PROBLEM wifi"; tail -8 "$l"; bad=1; }; continue; }

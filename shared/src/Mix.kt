@@ -19,7 +19,8 @@ object MixLink {
 
     /** `link` is "<list> <song>", as the search box makes it. Stops at `most` songs, or when nothing new comes. */
     suspend fun read(link: String, most: Int, ask: suspend (list: String, video: String?, token: String?) -> Sheet = Music::mix): Read {
-        val list = link.substringBefore(' ')
+        var list = link.substringBefore(' ')
+        val own = personal(list)
         var seed = link.substringAfter(' ', "").ifBlank { null }
         val first = seed
         val out = LinkedHashMap<String, Song>()
@@ -36,10 +37,12 @@ object MixLink {
             dull = if (out.size == before) dull + 1 else 0
             token = (page.next ?: page.after).takeIf { it != token && out.size > before }
             // At the end of a page chain the mix goes on around the last song, as it does while one listens.
-            if (token == null) seed = out.values.lastOrNull { it.id !in seeds }?.id?.also { seeds += it } ?: break
+            if (token == null) seed = out.values.lastOrNull { it.id !in seeds }?.id?.also { seeds += it }
+                // Of a personal mix a stranger only sees the song it begins with. The mix of that song is the nearest thing.
+                ?: first?.takeIf { own && list != "RDAMVM$it" }?.also { list = "RDAMVM$it" } ?: break
         }
         val from = out["yt:$first"] ?: out.values.firstOrNull()
-        val name = if (personal(list)) "My Mix" else "Mix" + (from?.let { " – ${it.title}" } ?: "")
+        val name = if (own) "My Mix" else "Mix" + (from?.let { " – ${it.title}" } ?: "")
         return Read(name.take(100), out.values.take(most), why)
     }
 }
