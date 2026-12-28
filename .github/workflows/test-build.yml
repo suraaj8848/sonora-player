@@ -38,7 +38,7 @@ jobs:
       - name: Links and sound engine
         run: cargo test --release --manifest-path core/Cargo.toml
       - name: Build
-        run: ./build.sh gradle :app:assembleRelease :desktop:jar :desktop:testClasspath
+        run: env -u ANDROID_SDK_ROOT ./build.sh gradle :app:assembleRelease :desktop:jar :desktop:testClasspath
       - name: Tests
         run: |
           cd desktop; export SONORA_HOME=$(mktemp -d) SONORA_BIND=127.0.0.1 SONORA_ADDRESS=127.0.0.1 SONORA_RESOURCES=$PWD/resources/linux-x64
