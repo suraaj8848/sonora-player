@@ -368,6 +368,38 @@ class Db(val sql: Sql) {
         run("DELETE FROM download WHERE song=? AND state<>1", old)
     }
 
+    /** Puts another song in the place of one everywhere, and returns what takes exactly that back. */
+    fun swapAll(old: Song, new: Song): () -> Unit = sql.transaction {
+        val both = listOf(old.key, new.key)
+        val lists = playlists().filter { old.key in it.keys }.associate { it.id to it.keys }
+        val likes = both.associateWith { k -> rows("SELECT at FROM liked WHERE song=?", k) { it.long(0) }.firstOrNull() }
+        fun plays() = both.map { k -> rows("SELECT count, last FROM plays WHERE song=?", k) { it.long(0) to it.long(1) }.firstOrNull() ?: (0L to 0L) }
+        val counts = plays()
+        val jobs = both.map { k -> rows("SELECT job FROM jobsong WHERE song=?", k) { it.str(0) } }
+        val notes = listOf("t", "e").flatMap { n -> both.map { "$n:$it" } }.associateWith(::extra)
+        replaceSong(old.key, new)
+        return@transaction {
+            sql.transaction {
+                if (track(old.key) == null) saveTracks(listOf(old))
+                playlists().forEach { p ->
+                    val was = lists[p.id] ?: return@forEach
+                    if (new.key !in was) setItems(p.id, p.keys.map { if (it == new.key) old.key else it })
+                    else if (old.key !in p.keys) setItems(p.id, p.keys.toMutableList().apply { add(was.take(was.indexOf(old.key)).lastOrNull { it in p.keys }?.let { indexOf(it) + 1 } ?: 0, old.key) })
+                }
+                likes.forEach { (k, at) -> run("DELETE FROM liked WHERE song=?", k); if (at != null) run("INSERT INTO liked VALUES(?,?)", k, at) }
+                val since = (plays()[1].first - counts[0].first - counts[1].first).coerceAtLeast(0)
+                both.forEachIndexed { i, k ->
+                    run("DELETE FROM plays WHERE song=?", k)
+                    val n = counts[i].first + if (i == 1) since else 0
+                    if (n > 0) run("INSERT INTO plays VALUES(?,?,?)", k, n, counts[i].second)
+                }
+                (jobs[0] - jobs[1].toSet()).forEach { run("DELETE FROM jobsong WHERE job=? AND song=?", it, new.key) }
+                jobs[0].forEach { startBatch(it, "", listOf(old.key)) }
+                notes.forEach { (id, data) -> setExtra(id, data) }
+            }
+        }
+    }
+
     /** Loved once, not heard for two months. */
     fun forgotten() = rows("SELECT song FROM (SELECT song, SUM(count) AS n, MAX(last) AS l FROM $allPlays GROUP BY song) WHERE l < ? AND (n >= 5 OR song IN (SELECT song FROM liked)) ORDER BY n DESC, l LIMIT 60", (System.currentTimeMillis() - 60 * 86_400_000L).toString()) { it.str(0) }
 

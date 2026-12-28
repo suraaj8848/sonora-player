@@ -111,6 +111,7 @@ fun Root(vm: PlayerVm, access: Access, shared: String?, taken: () -> Unit) {
                 is Place.Online -> PageScreen(vm, place.page)
                 is Place.Mine -> MyListScreen(vm, place.id)
                 is Place.Daily -> MixScreen(vm, place.name)
+                Place.Recap -> RecapScreen(vm)
                 null -> when (tab) {
                     Tab.Home -> HomeScreen(vm)
                     Tab.Explore -> ExploreScreen(vm)
@@ -188,6 +189,7 @@ fun Root(vm: PlayerVm, access: Access, shared: String?, taken: () -> Unit) {
                 Box { NowPlaying(vm) { open = false }; Snack(snack, Modifier.align(Alignment.BottomCenter)); LocalButtons.current(this) }
             }
             vm.saving?.let { SaveSheet(vm, it) { vm.saving = null } }
+            Overlay(vm)
         }
     }
 }
@@ -336,7 +338,7 @@ fun SongMenu(vm: PlayerVm, s: Song, playlist: Playlist?, close: () -> Unit) {
                 if (Platform.canShare) row(Icons.Default.Share, "Share") { Platform.share(s.link) }
             }
             if (!Places.long(s.durationMs)) row(Icons.Default.ContentCut, "Trim start and end", keep = true) { trimming = true }
-            if (s.online) row(Icons.Default.Healing, "Find another copy") { vm.rescue(s) }
+            if (s.online) row(Icons.Default.FindReplace, "Wrong song? Pick another") { vm.over = Over.Swap(s, playlist) }
             if (playlist != null) {
                 row(Icons.Default.ArrowUpward, "Move up") { vm.move(playlist, s, -1) }
                 row(Icons.Default.ArrowDownward, "Move down") { vm.move(playlist, s, 1) }
@@ -547,6 +549,7 @@ private fun SettingsScreen(vm: PlayerVm) {
         Panel { SyncSettings() }
         OnlineSettings(vm)
         Panel { DeviceSettings(vm); ListItem({ Text("Rescan music") }, Modifier.clickable { vm.refresh() }, supportingContent = { Text("${vm.songs.size} songs found") }, leadingContent = { Icon(Icons.Default.Refresh, null) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent)) }
+        Panel { BackupSettings(vm) }
         Panel { UpdateSettings() }
     }
 }

@@ -129,10 +129,10 @@ object Versions {
 
     /** Looks once a day, without a word when nothing is new or something fails. */
     fun daily() { if (System.currentTimeMillis() - saved.long("looked", 0) < 86_400_000L * 9 / 10 || !Updating.able) return
-        scope.launch { try { offer.value = check(); saved["looked"] = "${System.currentTimeMillis()}" } catch (e: CancellationException) { throw e } catch (_: Exception) {} } }
+        scope.launch { try { offer.value = check()?.takeIf { it.version != saved["later"] }; saved["looked"] = "${System.currentTimeMillis()}" } catch (e: CancellationException) { throw e } catch (_: Exception) {} } }
 
-    /** The button: looks for a new version, or gets the one that was found. */
-    @Synchronized fun press(install: suspend (File) -> String?) {
+    /** The button: looks for a new version, or gets the one that was found. `nothing` is done and said when there is none. */
+    @Synchronized fun press(nothing: suspend () -> String = { "Sonora is up to date." }, install: suspend (File) -> String?) {
         if (progress.value != null) return
         progress.value = "Looking for a new version…"
         job = scope.launch {
@@ -142,7 +142,7 @@ object Versions {
                     // Found just now: the user sees what it is before anything big is fetched.
                     offer.value = check()
                     saved["looked"] = "${System.currentTimeMillis()}"
-                    if (offer.value == null) Messages.show("Sonora is up to date.")
+                    if (offer.value == null) Messages.show(nothing())
                     return@launch
                 }
                 stoppable.value = true
@@ -154,5 +154,7 @@ object Versions {
             } catch (e: CancellationException) { Messages.show("Update stopped. Your current version still works.") } catch (e: Exception) { Messages.show(explain(e)) } finally { stoppable.value = false; progress.value = null }
         }
     }
+    /** Not now. The next version asks again. */
+    fun later() { saved["later"] = offer.value?.version ?: return; offer.value = null }
     fun stop() { if (stoppable.value) job?.cancel() }
 }

@@ -408,6 +408,12 @@ fun PageScreen(vm: PlayerVm, page: Ref) {
                         }
                     }
                 }
+                l.old?.let { o -> item {
+                    Column(Modifier.padding(16.dp, 4.dp, 16.dp, 12.dp).widthIn(max = 860.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(soft()).padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
+                        Text(o.text, style = MaterialTheme.typography.bodyMedium)
+                        if (o.lost) Pill(Icons.Default.LibraryAdd, "Keep as my own playlist", true) { vm.rescuePage(page) } else Pill(Icons.Default.Refresh, "Try again") { vm.load(page) }
+                    }
+                } }
                 vm.batch("o:${page.id}")?.let { b -> item { DownloadBar(vm, listOf(b), s.title, Modifier.padding(16.dp, 4.dp)) } }
                 if (s.shelves.isEmpty()) item { Text("Nothing here.", Modifier.padding(24.dp)) }
             }
@@ -466,6 +472,9 @@ fun MyListScreen(vm: PlayerVm, id: Long) {
                         entry(Icons.Default.Image, "Choose cover picture") { picture() }
                         if (mine.art != null) entry(Icons.Default.HideImage, "Remove cover picture") { vm.cover(mine, null) }
                         if (mine.source != null) entry(Icons.Default.Sync, "Get new songs from the original") { vm.renew(mine) }
+                        if (mine.mix != null) entry(Icons.Default.Sync, "Refresh from YouTube") { vm.over = Over.Refresh(id) }
+                        if (all.size > 1) entry(Icons.Default.ContentCopy, "Find duplicates") { vm.over = Over.Twins(id) }
+                        if (mine.source == null && mine.mix == null && all.isNotEmpty()) entry(Icons.Default.Build, "Repair from Spotify") { vm.over = Over.Repair(id) }
                         entry(Icons.Default.Edit, "Rename") { renaming = true }
                         entry(Icons.Default.Delete, "Delete") { vm.drop(Place.Mine(id)); vm.deletePlaylist(mine) }
                     }
@@ -513,6 +522,7 @@ fun LibraryScreen(vm: PlayerVm) {
                     Pill(Icons.Default.Add, "New playlist") { naming = true }
                     Pill(Icons.Default.UploadFile, "Import from file") { pick() }
                     Pill(Icons.Default.Download, "Download my library") { all = true }
+                    Pill(Icons.Default.Insights, "Listening recap") { vm.open(Place.Recap) }
                     if (vm.deleted.isNotEmpty()) Pill(Icons.Default.RestoreFromTrash, "Recently deleted") { bin = true }
                 }
                 Row(Modifier.padding(start = 16.dp, end = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -31,8 +31,10 @@ object Repair {
             val to = (i + 1 until wanted.size).firstNotNullOfOrNull { k -> at[k]?.takeIf { it > from } } ?: mine.size
             val length = wanted[i].durationMs
             fun gap(j: Int) = if (length > 0 && mine[j].durationMs > 0) abs(mine[j].durationMs - length) else 0
+            // Where it would be if nothing else had moved. Songs that were added at the end are far from there.
+            val due = from + 1 + (i - 1 - ((i - 1 downTo 0).firstOrNull { at[it] == from } ?: -1))
             // The old rule chose by the length, so a wrong song has nearly the right one.
-            val j = free.filter { it in from + 1 until to && gap(it) <= 15_000 }.minByOrNull { gap(it) } ?: free.filter { length > 0 && mine[it].durationMs > 0 && gap(it) <= 2000 }.minByOrNull { abs(it - i) } ?: continue
+            val j = free.filter { it in from + 1 until to && gap(it) <= 15_000 }.minByOrNull { gap(it) / 1000.0 + 3 * abs(it - due) } ?: free.filter { length > 0 && mine[it].durationMs > 0 && gap(it) <= 2000 }.minByOrNull { abs(it - i) } ?: continue
             at[i] = j; free -= j
         }
         return wanted.mapIndexed { i, w -> Pair(w, at[i]?.let { mine[it] }, score[i], (i - 1 downTo 0).firstNotNullOfOrNull { k -> at[k] }?.let { mine[it].key }) }

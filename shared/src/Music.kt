@@ -91,7 +91,10 @@ object Music {
     suspend fun open(r: Ref): Sheet = try { parse(raw(r)) } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException || !r.id.startsWith("VL") || Online.offline(e)) throw e
         // The older way of reading playlists, in case this one stops working.
-        val (title, songs) = Online.playlist("https://www.youtube.com/playlist?list=${r.id.drop(2)}")
+        val (title, songs) = try { Online.playlist("https://www.youtube.com/playlist?list=${r.id.drop(2)}") } catch (second: Exception) {
+            // The first answer says best why there is nothing: 404 is a playlist that does not exist any more.
+            throw if (second is kotlinx.coroutines.CancellationException || e !is Online.Answered) second else e
+        }
         Sheet(listOf(Shelf("", "rows", null, songs.map(::tile))), title, art = songs.firstOrNull()?.art)
     }
 

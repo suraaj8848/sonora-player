@@ -477,4 +477,7 @@ object Prefs {
     /** Downloads stay inside the app and disappear with it. Phone only. */
     fun inside() = p.on("dl_inside", false)
     fun setInside(on: Boolean) { p["dl_inside"] = "$on" }
+    /** How many songs an imported mix gets. */
+    fun mix() = p.int("mix", MixLink.USUAL).takeIf { it in 1..MixLink.MOST } ?: MixLink.USUAL
+    fun setMix(n: Int) { p["mix"] = "$n" }
 }

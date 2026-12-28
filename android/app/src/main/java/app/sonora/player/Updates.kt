@@ -64,7 +64,7 @@ object Updates {
         wanted = false
         // The PC is nearer. The internet is asked when it has the newer version, or when there is no PC.
         val near = PhoneLink.offer.value?.first; val far = Versions.offer.value
-        if (near == null || far != null && Versions.newer(far.version, near)) return Versions.press { f -> Updating.check(c, f); install(c.applicationContext, f) }
+        if (near == null || far != null && Versions.newer(far.version, near)) return Versions.press({ Versions.progress.value = "Updating the online engine…"; engine() }) { f -> Updating.check(c, f); install(c.applicationContext, f) }
         progress.value = "Preparing…"
         scope.launch { try { Messages.show(run(c.applicationContext)) } finally { progress.value = null } }
     }
@@ -147,7 +147,7 @@ object Updates {
 
     fun canInstall(c: Context) = c.packageManager.canRequestPackageInstalls()
 
-    /** Installs the app version the PC offers. Without one, refreshes the online engine. Returns a sentence for the user. */
+    /** Installs the app version the PC offers. Returns a sentence for the user. */
     private suspend fun run(c: Context): String = withContext(Dispatchers.IO) {
         val offer = PhoneLink.offer.value
         if (offer != null) return@withContext try {
@@ -160,9 +160,10 @@ object Updates {
             }
         } catch (e: CancellationException) { throw e } catch (_: Damaged) { "The update was damaged or altered, so it was not installed." }
         catch (_: Exception) { "The update stopped: the connection to your PC was lost. Press Update again." }
-        progress.value = "Updating the online engine…"
-        try { if (Backup.update()) "Online engine updated to ${Backup.version()}." else "Everything is up to date." } catch (e: Exception) { "Online engine: " + Online.explain(e) }
+        engine()
     }
+
+    private suspend fun engine() = try { if (Backup.update()) "Online engine updated to ${Backup.version()}." else "Everything is up to date." } catch (e: CancellationException) { throw e } catch (e: Exception) { "Online engine: " + Online.explain(e) }
 
     fun schedule(c: Context) {
         WorkManager.getInstance(c).enqueueUniquePeriodicWork("updates", ExistingPeriodicWorkPolicy.KEEP,

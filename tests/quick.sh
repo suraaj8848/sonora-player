@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# The tests that need neither sound nor YouTube, side by side. Extra names can be given to run others.
+set -uo pipefail
+cd "$(dirname "$0")/.."; ROOT=$PWD; OUT=$ROOT/desktop/build/quick; rm -rf "$OUT"; mkdir -p "$OUT"
+part() {
+    local name=$1; shift
+    ( cd desktop; export SONORA_HOME=$OUT/$name.home SONORA_BIND=127.0.0.1 SONORA_ADDRESS=127.0.0.1 SONORA_RESOURCES=$ROOT/desktop/resources/linux-x64; mkdir -p "$SONORA_HOME"
+      timeout 500 "$JAVA_HOME/bin/java" -Xmx1g -Djava.awt.headless=true -Dkotlinx.coroutines.test.default_timeout=3m -cp "$(cat build/test-classpath.txt)" app.sonora.player.Run "$@" ) > "$OUT/$name.log" 2>&1
+}
+part match MatchTest & part library LibraryTest & part sync SyncTest & part news NewsTest & wait
+part news-screens NewsUiTest & part lists UiTest#listsAndDownloadControls & wait
+grep -hE "^(ok  |FAIL|NOT RUN|ran |LIST)" "$OUT"/*.log | cut -c1-400
+bad=0; for l in "$OUT"/*.log; do grep -q "^ran .*bad 0" "$l" || { echo "PROBLEM $(basename "$l" .log)"; tail -25 "$l" | cut -c1-300; bad=1; }; done
+exit $bad

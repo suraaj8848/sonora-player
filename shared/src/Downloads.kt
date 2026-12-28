@@ -115,13 +115,15 @@ object Downloads {
     fun estimate(songs: List<Song>) = songs.sumOf { (if (it.durationMs > 0) it.durationMs else 210_000L) * 16_300 / 1000 }
 
     /** Creates the playlist now and lets the background worker find its songs. */
-    private fun queue(name: String, wanted: List<Wanted>, download: Boolean): String {
+    private fun queue(name: String, wanted: List<Wanted>, download: Boolean, from: String? = null): String {
         if (wanted.isEmpty()) return "No songs found in that playlist."
         val db = Db.get()
         val title = name.ifBlank { "Imported playlist" }.take(100)
         db.sql.transaction {
             val id = db.createPlaylist(title)
             db.addWanted(id, wanted, download)
+            // Kept for a later comparison with the original.
+            if (from != null) db.note(id, "sp", from)
             if (download) db.startBatch("p:$id", title, emptyList())
         }
         Platform.startImports()
@@ -151,7 +153,7 @@ object Downloads {
         importing.value = "Reading playlist…"
         val message = try {
             val (name, wanted) = Online.spotify(kind.removePrefix("spotify-"), value)
-            queue(name, wanted, download)
+            queue(name, wanted, download, kind.removePrefix("spotify-") + "/" + value)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Online.explain(e)

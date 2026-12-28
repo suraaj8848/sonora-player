@@ -112,7 +112,7 @@ fun DeviceSettings(vm: PlayerVm) {
     }
 }
 
-@Composable fun UpdateBanner() {}
+@Composable fun UpdateBanner() = VersionBanner { Versions.press { Updating.install(it) } }
 @Composable fun RemoteButton(vm: PlayerVm) {}
 /** This PC is what a phone casts to. */
 @Composable fun CastButton(vm: PlayerVm) = IconButton({ Messages.show("Your phone can control this PC: press the same button there.", "Pair a phone") { vm.show(Tab.Settings) } }) { Icon(Icons.Default.Cast, "Cast", Modifier.size(22.dp)) }
@@ -126,7 +126,8 @@ fun UpdateSettings() {
     Column(Modifier.padding(16.dp, 8.dp)) {
         Text("Updates", style = MaterialTheme.typography.titleMedium)
         Text("Version ${Platform.version}. Online engine: $engine. " + (s.version?.let { "Your phone can update itself to version $it from this PC." } ?: ""), style = MaterialTheme.typography.bodySmall)
-        Button({
+        if (Updating.able) VersionButtons(false, "Look for a new version", false) { Versions.press { Updating.install(it) } }
+        OutlinedButton({
             busy = true
             scope.launch {
                 Messages.show(withContext(Dispatchers.IO) { try { if (Backup.update()) "Online engine updated." else "Online engine is up to date." } catch (e: Exception) { "Online engine: " + Online.explain(e) } })

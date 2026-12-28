@@ -23,13 +23,17 @@ sealed interface Search {
     data class Found(val sheet: Sheet) : Search
     /** A Spotify link, waiting for the user to choose what to do with it. */
     data class Spotify(val kind: String, val id: String) : Search
+    /** A link to a mix, waiting for the number of songs. `link` is "<list> <song>". */
+    data class Mix(val link: String) : Search
 }
 
 /** An online page on its way to the screen. */
 sealed interface Load {
     data object Busy : Load
     data class Failed(val message: String) : Load
-    data class Ready(val sheet: Sheet, val at: Long = System.currentTimeMillis()) : Load
+    data class Ready(val sheet: Sheet, val at: Long = System.currentTimeMillis(), val old: Old? = null) : Load
+    /** The page cannot be read any more, or not now. `lost` says that its owner took it away. */
+    data class Old(val text: String, val lost: Boolean)
 }
 
 /** Something opened on top of a section: an online page, or one of the user's lists. */
@@ -38,6 +42,16 @@ sealed interface Place {
     /** Positive ids are the user's playlists; the negative ones are built in. */
     data class Mine(val id: Long) : Place
     data class Daily(val name: String) : Place
+    data object Recap : Place
+}
+
+/** A sheet about one song or playlist, on top of everything. */
+sealed interface Over {
+    /** `playlist` is where the song was picked. Without one, it is swapped everywhere. */
+    data class Swap(val song: Song, val playlist: Playlist?) : Over
+    data class Repair(val playlist: Long) : Over
+    data class Twins(val playlist: Long) : Over
+    data class Refresh(val playlist: Long) : Over
 }
 
 /** One search: what is in the box, what was asked, and what came back. */
@@ -297,6 +311,7 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
     }
     /** The song whose lists are being chosen. */
     var saving by mutableStateOf<Song?>(null)
+    var over by mutableStateOf<Over?>(null)
     /** Songs that no mix brings any more. Known on this device only. */
     var disliked by mutableStateOf(prefs["disliked"].orEmpty().split("\n").filter { it.isNotEmpty() }.toSet()); private set
     private fun keepDisliked(all: Set<String>) { disliked = all; prefs["disliked"] = all.joinToString("\n") }
@@ -460,6 +475,7 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
                     "spotify-track" -> Online.spotify("track", value).second.firstOrNull()?.let { w ->
                         Online.matchOne(w)?.let { Search.Found(Sheet(listOf(Shelf("", "loose", null, listOf(Music.tile(it)))))) } ?: Search.Failed("“${w.title}” by ${w.artist} was not found on YouTube Music.")
                     } ?: Search.Failed("This song is not available.")
+                    "mix" -> Search.Mix(value)
                     else -> Search.Spotify(what, value)
                 }
             } catch (e: Exception) {
@@ -525,21 +541,26 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
         }
     }
 
+    /** How long a page stays as it is. The user's saved playlists follow their owner, so opening one asks again. */
+    private fun fresh(r: Ref) = if (!r.id.startsWith("VL") || Music.endless(r)) 3 * 3_600_000L else if (isSaved(r)) 20_000L else 600_000L
+
     /** Fetches a page unless it is already here and recent. */
     fun load(r: Ref, again: Boolean = false) {
         val old = pages[r]
-        if (fetching[r]?.isActive == true || !again && old is Load.Ready && System.currentTimeMillis() - old.at < 3 * 3_600_000) return
+        if (fetching[r]?.isActive == true || !again && old is Load.Ready && System.currentTimeMillis() - old.at < fresh(r)) return
         if (old !is Load.Ready) pages[r] = Load.Busy
         fetching[r] = scope.launch {
             try {
                 if (r == Music.HOME) return@launch loadHome(old)
                 val s = Music.open(r)
                 if (pages.size > 40) pages.keys.filter { k -> k != Music.HOME && k != Music.EXPLORE && trail.none { it.place == Place.Online(k) } }.forEach(pages::remove)
-                pages[r] = Load.Ready(s)
-                finish(r, s)
+                if (gone(r, s)) return@launch lost(r, null)
+                // A list that is on the screen already is only replaced as a whole, so it does not shrink and grow again.
+                if (old !is Load.Ready || old.old != null || s.next == null) pages[r] = Load.Ready(s)
+                finish(r, s, pages[r].let { it is Load.Ready && it.sheet === s })
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                if (pages[r] !is Load.Ready) pages[r] = Load.Failed(Online.explain(e))
+                lost(r, e)
             }
         }
     }
@@ -548,9 +569,41 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
     private suspend fun longer(s: Sheet) = try { Music.more(s.copy(stuck = null)) } catch (e: Exception) { if (e is CancellationException) throw e; s.copy(stuck = Online.explain(e)) }
 
     /** A playlist is one thing to the user, so all of it is fetched. */
-    private suspend fun finish(r: Ref, first: Sheet) {
+    private suspend fun finish(r: Ref, first: Sheet, growing: Boolean = true) {
         var s = first
-        while (r.id.startsWith("VL") && !Music.endless(r) && s.next != null && s.stuck == null && s.songs.size < 5000) { s = longer(s); pages[r] = Load.Ready(s) }
+        while (r.id.startsWith("VL") && !Music.endless(r) && s.next != null && s.stuck == null && s.songs.size < 5000) { s = longer(s); if (growing) pages[r] = Load.Ready(s) }
+        // Half of it is worse than the list from before.
+        if (!growing && s.stuck == null) pages[r] = Load.Ready(s)
+        if (isSaved(r)) know(r, s)
+    }
+
+    /** Remembers the songs of a saved playlist, for the day its owner deletes it. */
+    private suspend fun know(r: Ref, s: Sheet) {
+        if (!r.id.startsWith("VL") || s.songs.isEmpty() || s.next != null || s.stuck != null) return
+        withContext(Dispatchers.IO) { db.setKnown(r.id, Db.Known(s.title, s.sub, s.art, System.currentTimeMillis(), s.songs)) }
+    }
+
+    /** For a playlist that was deleted or made private, YouTube has a page without a name and without songs, or none. */
+    private fun gone(r: Ref, s: Sheet) = r.id.startsWith("VL") && s.title.isBlank() && s.songs.isEmpty()
+
+    /** The page did not come. A saved playlist then shows the songs it had. */
+    private suspend fun lost(r: Ref, e: Exception?) {
+        val away = r.id.startsWith("VL") && !Online.limited && (e == null || e is Online.Answered && e.code in setOf(400, 403, 404) || e is org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException)
+        val known = if (isSaved(r)) withContext(Dispatchers.IO) { db.known(r.id) } else null
+        val now = pages[r]
+        if (known != null && (away || now !is Load.Ready || now.old != null)) {
+            val why = if (away) "Its owner deleted this playlist or made it private. These are the songs it had ${ago(known.at)}." else Online.explain(e) + " These are the songs from ${ago(known.at)}."
+            // Asked again when it is opened the next time.
+            pages[r] = Load.Ready(Sheet(listOf(Shelf("", "rows", null, known.songs.map(Music::tile))), known.title, known.sub, art = known.art), 0, Load.Old(why, away))
+        } else if (away) pages[r] = Load.Failed("This playlist was deleted by its owner, or it is private.")
+        else if (now !is Load.Ready) pages[r] = Load.Failed(Online.explain(e))
+    }
+
+    /** Makes a playlist of the user's own out of the last known songs. */
+    fun rescuePage(r: Ref) {
+        val s = (pages[r] as? Load.Ready)?.sheet ?: return
+        createPlaylist(s.title.ifBlank { "Playlist" }.take(100), s.songs)
+        Messages.show("“${s.title}” is now your own playlist, with ${songs(s.songs.size)}.")
     }
 
     /** Runs `act` with every song of a page, also when only the first part is on the screen yet. */
@@ -605,6 +658,7 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
     private var daily: Job? = null
     /** What is made once a day: mixes, and a look at what saved artists released. */
     fun daily() {
+        Versions.daily()
         if (daily?.isActive == true) return
         daily = scope.launch {
             mixes = withContext(Dispatchers.IO) { Mixes.kept() }
@@ -618,18 +672,124 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
         }
     }
 
-    /** Looks for another copy of a song, for example when the one that is saved stopped working. */
-    fun rescue(s: Song) {
-        Messages.show("Looking for another copy…")
+    // ---- Another song in the place of one
+
+    /** What the song was called where it came from, or else what it is called here. */
+    suspend fun original(s: Song, p: Playlist?): Wanted = withContext(Dispatchers.IO) { p?.let { db.origins(it.uid)[s.key] } } ?: Wanted(s.title, s.artist.takeIf { it != "Unknown artist" }.orEmpty(), s.durationMs)
+
+    /** Songs, and videos, that may be the right one. */
+    suspend fun copies(s: Song, w: Wanted?, text: String): Pair<List<Song>, List<Song>> = withContext(Dispatchers.IO) {
+        val songs = if (w != null) Online.others(w) else Online.search(text, "music_songs", extras = false).songs.map { it.song }.take(15)
+        val videos = try { Online.search(text, "videos", extras = false).songs.map { it.song }.take(8) } catch (e: Exception) { if (e is CancellationException || songs.isEmpty()) throw e; emptyList() }
+        val a = songs.distinctBy { it.key }.filter { it.key != s.key }
+        a to videos.distinctBy { it.key }.filter { v -> v.key != s.key && a.none { it.key == v.key } }
+    }
+
+    /** The queue follows a swap. The song that is on begins anew, as the right one. */
+    private fun follow(old: Song, new: Song) {
+        byKey = byKey + (new.key to new)
+        if (now.queue.none { it.key == old.key }) return
+        val on = now.key == old.key
+        engine.swap(old.key, new)
+        if (on) engine.again()
+    }
+
+    /** `new` takes the place of `old` in one playlist, or everywhere. */
+    fun swap(old: Song, new: Song, p: Playlist?) {
+        if (p != null && playlists.find { it.id == p.id }?.keys?.contains(new.key) == true) return Messages.show("That song is already in “${p.name}”.")
         scope.launch {
-            try {
-                val copy = withContext(Dispatchers.IO) { Rescue.find(s, again = true) } ?: return@launch Messages.show("No other copy of “${s.title}” was found.")
-                withContext(Dispatchers.IO) { Rescue.swap(s, copy) }
-                byKey = byKey + (copy.key to copy)
-                engine.swap(s.key, copy)
-                Messages.show("“${s.title}” now plays from another copy, in all your playlists.", "Undo") { scope.launch { withContext(Dispatchers.IO) { Rescue.swap(copy, s) }; engine.swap(copy.key, s) } }
-            } catch (e: Exception) { if (e is CancellationException) throw e; Messages.show(Online.explain(e)) }
+            var back: (() -> Unit)? = null
+            change { back = if (p == null) db.swapAll(old, new) else if (db.swapItem(p.id, old.key, new)) ({ db.swapItem(p.id, new.key, old) }) else null }.join()
+            val undo = back ?: return@launch Messages.show("That did not work. The playlist is as it was.")
+            Downloads.bump(); Platform.startDownloads()
+            follow(old, new)
+            Messages.show("“${new.title}” is now in its place" + if (p == null) ", in all your playlists." else " in “${p.name}”.", "Undo") { scope.launch { change { undo() }.join(); Downloads.bump(); Platform.startDownloads(); follow(new, old) } }
         }
+    }
+
+    // ---- A playlist and its original on Spotify
+
+    /** Finds out what would change. Either a plan comes back or the reason why there is none, and nothing is changed. */
+    suspend fun compare(p: Playlist, link: String, file: PickedFile?, progress: (Int, Int) -> Unit): Pair<Repair.Plan?, String> { return try {
+        val wanted = if (file != null) withContext(Dispatchers.IO) { Imports.parse(file.open().use { it.readAtMost(8_000_000) }.toString(Charsets.UTF_8)) } else {
+            val (what, value) = (Native.parseLink(link) ?: "empty|").split('|', limit = 2)
+            if (what != "spotify-playlist" && what != "spotify-album") return null to "That is not a link to a Spotify playlist."
+            val kind = what.removePrefix("spotify-")
+            Online.spotify(kind, value).second.also { if (it.isNotEmpty()) withContext(Dispatchers.IO) { db.note(p.id, "sp", "$kind/$value") } }
+        }
+        val mine = resolve(playlists.find { it.id == p.id }?.keys.orEmpty())
+        if (wanted.isEmpty()) null to if (file != null) "No songs were found in that file." else "Spotify shows no songs for that link."
+        else withContext(Dispatchers.IO) { Repair.plan(wanted, mine, progress) } to ""
+    } catch (e: Exception) { if (e is CancellationException) throw e; null to Online.explain(e) + " Nothing was changed." } }
+
+    fun repair(p: Playlist, changes: List<Repair.Change>) = scope.launch {
+        var before = emptyList<String>(); var done = emptyList<Repair.Change>()
+        change { before = db.playlists().find { it.id == p.id }?.keys.orEmpty(); done = Repair.apply(db, p.id, changes) }.join()
+        Downloads.bump(); Platform.startDownloads()
+        if (done.isEmpty()) return@launch Messages.show("Nothing was changed.")
+        Messages.show("Changed ${songs(done.size)} in “${p.name}”.", "Undo") { change { Repair.undo(db, p.id, before, done) }.invokeOnCompletion { Downloads.bump(); Platform.startDownloads() } }
+    }
+
+    // ---- Mixes of YouTube
+
+    private fun stopped(r: MixLink.Read, most: Int) = if (r.why != null) " YouTube stopped answering after that." else if (r.songs.size < most) " YouTube has no more for this mix." else ""
+
+    /** Makes a normal playlist out of a mix. From then on it only changes when the user wants it. */
+    fun importMix(link: String, most: Int) = scope.launch {
+        if (Downloads.importing.value != null) return@launch Messages.show("Another import is still running.")
+        Downloads.importing.value = "Reading the mix…"
+        try {
+            val r = withContext(Dispatchers.IO) { MixLink.read(link, most) }
+            if (r.songs.isEmpty()) return@launch Messages.show("YouTube shows no songs for this mix.")
+            keep(r.songs)
+            var id = 0L
+            change { db.sql.transaction { db.saveTracks(r.songs); id = db.createPlaylist(r.name); db.setItems(id, r.songs.map { it.key }); db.note(id, "mix", "$most $link") } }.join()
+            Messages.show("Imported ${songs(r.songs.size)} to “${r.name}”." + stopped(r, most), "Open") { open(Place.Mine(id), Tab.Library) }
+        } catch (e: Exception) { if (e is CancellationException) throw e; Messages.show(Online.explain(e)) } finally { Downloads.importing.value = null }
+    }
+
+    /** Asks YouTube for the mix again. Without an answer the playlist stays as it is. */
+    fun refreshMix(p: Playlist, most: Int, all: Boolean) = scope.launch {
+        val link = p.mix?.substringAfter(' ') ?: return@launch
+        if (Downloads.importing.value != null) return@launch Messages.show("Another import is still running.")
+        Downloads.importing.value = "Reading the mix…"
+        try {
+            val r = withContext(Dispatchers.IO) { MixLink.read(link, most) }
+            if (r.songs.isEmpty() || all && r.why != null) return@launch Messages.show("YouTube did not give the whole mix. The playlist stays as it is.")
+            keep(r.songs)
+            var before = emptyList<String>(); var fresh = emptyList<String>()
+            change { db.sql.transaction {
+                before = db.playlists().find { it.id == p.id }?.keys ?: return@transaction
+                db.saveTracks(r.songs)
+                fresh = r.songs.map { it.key }.filter { it !in before }
+                db.setItems(p.id, if (all) r.songs.map { it.key } else before + fresh)
+                db.note(p.id, "mix", "$most $link")
+            } }.join()
+            if (!all && fresh.isEmpty()) return@launch Messages.show("No new songs in the mix." + stopped(r, most))
+            val came = fresh.toSet()
+            Messages.show((if (all) "“${p.name}” now has ${songs(r.songs.size)}." else "Added ${songs(fresh.size)} to “${p.name}”.") + stopped(r, most), "Undo") { reorder(p.id) { l -> if (all) before + l.filter { it !in before && it !in r.songs.map { s -> s.key } } else l.filter { it !in came } } }
+        } catch (e: Exception) { if (e is CancellationException) throw e; Messages.show(Online.explain(e) + " The playlist stays as it is.") } finally { Downloads.importing.value = null }
+    }
+
+    // ---- Backup
+
+    suspend fun backup(): ByteArray = withContext(Dispatchers.IO) { Vault.write(db, prefs, Platform.settings("eq"), Link.engine.device, Platform.version) }
+
+    fun restoreBackup(c: Vault.Content, settings: Boolean) = scope.launch {
+        val here = songs.map { it.key }.toSet()
+        var done: Vault.Done? = null
+        change { done = try { Vault.restore(db, c, Link.engine.device) { it in here } } catch (e: Exception) { null } }.join()
+        val d = done ?: return@launch Messages.show("The backup could not be restored. Nothing was changed.")
+        if (settings) {
+            withContext(Dispatchers.IO) { Vault.settings(c, prefs, Platform.settings("eq")); Eq.init() }
+            style = Style.entries.find { it.name == prefs["style"] } ?: style
+            theme(prefs.int("accent", accent).takeIf { it in ACCENTS.indices } ?: accent, prefs.int("mode", mode).takeIf { it in MODES.indices } ?: mode)
+            autoplay = prefs.on("autoplay", true)
+            disliked = prefs["disliked"].orEmpty().split("\n").filter { it.isNotEmpty() }.toSet()
+        }
+        refresh().join()
+        val said = listOfNotNull(if (d.playlists > 0) "${d.playlists} playlist" + if (d.playlists == 1) "" else "s" else null, if (d.songs > 0) songs(d.songs) + " in playlists" else null, if (d.liked > 0) songs(d.liked) + " you like" else null)
+        Messages.show((if (said.isEmpty()) "Everything in the backup is here already." else "Restored: " + said.joinToString(", ") + ".") + if (d.files > 0) " ${songs(d.files)} from music files of the other device ${if (d.files == 1) "was" else "were"} left out." else "")
     }
 
     fun back15() = engine.seek((position - 15_000).coerceAtLeast(1))
@@ -673,7 +833,7 @@ class PlayerVm(private val scope: CoroutineScope, val engine: Engine) {
     }
 
     fun isSaved(r: Ref) = saved.any { it.page.id == r.id }
-    fun toggleSaved(r: Ref, s: Sheet) { val on = !isSaved(r); change { if (on) db.save(Saved(r, s.title, s.sub.ifEmpty { if (r.id.startsWith("MPSP")) "Podcast" else "" }, s.art ?: s.songs.firstOrNull()?.art, s.round || r.id.startsWith("UC"))) else db.unsave(r.id) }; if (on) Messages.show("Saved to your library.") else Messages.show("Removed from your library.", "Undo") { toggleSaved(r, s) } }
+    fun toggleSaved(r: Ref, s: Sheet) { val on = !isSaved(r); change { if (on) db.save(Saved(r, s.title, s.sub.ifEmpty { if (r.id.startsWith("MPSP")) "Podcast" else "" }, s.art ?: s.songs.firstOrNull()?.art, s.round || r.id.startsWith("UC"))) else db.unsave(r.id) }; if (on) scope.launch { know(r, s) }; if (on) Messages.show("Saved to your library.") else Messages.show("Removed from your library.", "Undo") { toggleSaved(r, s) } }
 
     fun importFile(f: PickedFile, download: Boolean) { Downloads.importFile(f.name, f.open, download) { Messages.show(it) } }
     fun missing(playlist: Long, show: (List<String>) -> Unit) { scope.launch { show(withContext(Dispatchers.IO) { db.missing(playlist) }) } }

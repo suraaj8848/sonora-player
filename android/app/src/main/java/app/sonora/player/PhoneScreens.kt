@@ -83,7 +83,7 @@ fun UpdateBanner() {
     val c = LocalContext.current
     val offer by PhoneLink.offer.collectAsState()
     val progress by Updates.progress.collectAsState()
-    val o = offer ?: return
+    val o = offer ?: return VersionBanner { Updates.press(c) }
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(progress ?: "Version ${o.first} is ready", Modifier.weight(1f), MaterialTheme.colorScheme.onPrimaryContainer)
         Button({ Updates.press(c) }, enabled = progress == null) { Text("Update") }
@@ -97,8 +97,8 @@ fun UpdateSettings() {
     val progress by Updates.progress.collectAsState()
     Column(Modifier.padding(16.dp, 8.dp)) {
         Text("Updates", style = MaterialTheme.typography.titleMedium)
-        Text(progress ?: "Version ${BuildConfig.VERSION_NAME}. Online engine: ${Backup.version()}. " + (offer?.let { "Version ${it.first} is ready on your PC." } ?: "New app versions come from your paired PC."), style = MaterialTheme.typography.bodySmall)
-        Button({ Updates.press(c) }, enabled = progress == null) { Text(if (progress != null) "Updating…" else "Update now") }
+        Text(progress ?: "Version ${BuildConfig.VERSION_NAME}. Online engine: ${Backup.version()}. " + (offer?.let { "Version ${it.first} is ready on your PC." } ?: "New versions come from the project's page on GitHub, or from your paired PC."), style = MaterialTheme.typography.bodySmall)
+        VersionButtons(progress != null, "Look for updates", offer != null) { Updates.press(c) }
     }
 }
 

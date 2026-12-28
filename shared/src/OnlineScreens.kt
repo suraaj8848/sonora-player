@@ -76,6 +76,7 @@ fun SearchScreen(vm: PlayerVm) {
             is Search.Failed -> Message(Icons.Default.CloudOff, r.message, "Try again", { go() })
             is Search.Spotify -> Message(Icons.Default.LibraryAdd, "Spotify link found. Its songs are matched to YouTube Music, so a few may differ. Spotify shows only the first 100 songs of a playlist. For longer ones, use Library → Import from file.",
                 "Add for online playing", { vm.import(r.kind, r.id, false) }) { OutlinedButton({ vm.import(r.kind, r.id, true) }) { Text("Add and download all") } }
+            is Search.Mix -> MixCard(vm, r.link)
             is Search.Found -> if (r.sheet.shelves.all { it.tiles.isEmpty() }) Message(Icons.Default.SearchOff, "Nothing found.")
                 // A new search starts at the top of the list.
                 else key(vm.answers) { Shelves(vm, r.sheet, vm::moreResults) }
@@ -158,6 +159,7 @@ fun OnlineSettings(vm: PlayerVm) {
         var inside by remember { mutableStateOf(Prefs.inside()) }
         Toggle("Keep downloads inside the app only", "They disappear when you uninstall Sonora. Other music players can't see these songs, and “Clear data” in Android's settings deletes them too.", inside) { inside = it; Prefs.setInside(it); Downloads.moveAll() }
     }
+    MixSetting()
     var wiping by remember { mutableStateOf(false) }
     OutlinedButton({ wiping = true }, Modifier.padding(16.dp, 8.dp)) { Icon(Icons.Default.DeleteOutline, null, Modifier.padding(end = 8.dp)); Text("Delete all downloads") }
     if (wiping) AlertDialog({ wiping = false }, { TextButton({ Downloads.removeAll(); wiping = false; Messages.show("All downloads deleted.") }) { Text("Delete all") } }, dismissButton = { TextButton({ wiping = false }) { Text("Cancel") } },
