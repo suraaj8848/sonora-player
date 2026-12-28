@@ -1,0 +1,44 @@
+name: Launcher diagnosis
+on:
+  push:
+    branches: ["window/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -x; sudo apt-get update -q > /dev/null; sudo apt-get install -yq gcc-mingw-w64-x86-64-win32 > /dev/null; x86_64-w64-mingw32-gcc --version | head -1; x86_64-w64-mingw32-windres --version | head -1
+          rustup update stable --no-self-update > /dev/null; git ls-remote https://github.com/rust-lang/rust 'refs/tags/1.9*' 'refs/tags/2*' | grep 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25 || true
+          mkdir out; cd windows/launcher; export SONORA_VERSION=0.7.3
+          one() { local tc=$1 name=$2; shift 2; rustup toolchain install $tc --profile minimal --no-self-update > /dev/null 2>&1 || return 0; rustup target add --toolchain $tc x86_64-pc-windows-gnu > /dev/null 2>&1; rustc +$tc -vV | grep -E "release|commit-hash"; rm -rf target; env "$@" cargo +$tc build --release --target x86_64-pc-windows-gnu 2>&1 | tail -2; cp target/x86_64-pc-windows-gnu/release/Sonora.exe ../../out/$name.exe; ls -la ../../out/$name.exe; }
+          one stable stable A=1; one stable stable-symbols CARGO_PROFILE_RELEASE_STRIP=false CARGO_PROFILE_RELEASE_DEBUG=2
+          one stable stable-plain CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2 CARGO_PROFILE_RELEASE_STRIP=false
+          s=$(rustc +stable -vV | sed -n 's/release: 1\.\([0-9]*\).*/\1/p'); for m in 1 2 3; do one 1.$((s-m)).0 minus$m A=1; done
+          x86_64-w64-mingw32-objdump -dSl --no-show-raw-insn ../../out/stable-symbols.exe > ../../out/stable-symbols.txt; gzip ../../out/stable-symbols.txt; ls -la ../../out
+      - uses: actions/upload-artifact@v4
+        with: { name: launchers, path: out, retention-days: 3 }
+  windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: launchers, path: launchers }
+      - shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          $ErrorActionPreference = 'Continue'; gh run download 52397624730 -n windows -D setup; Start-Process (Get-ChildItem setup\*.exe).FullName '/S' -Wait; $dir = "$env:ProgramFiles\Sonora"
+          foreach ($l in Get-ChildItem launchers\*.exe) {
+            Copy-Item $l.FullName "$dir\Sonora.exe" -Force; $p = Start-Process "$dir\Sonora.exe" -PassThru -RedirectStandardError "err.txt"; $h = $p.Handle
+            foreach ($i in 1..25) { if ($p.HasExited) { break }; $p.Refresh(); if ($p.MainWindowHandle -ne 0) { break }; Start-Sleep 1 }
+            "=== $($l.BaseName): ended $($p.HasExited) code $($p.ExitCode) window $($p.MainWindowHandle) after $i s"; Get-Content err.txt -Tail 5
+            Start-Process "$dir\Sonora.exe" '--quit' -Wait; Start-Sleep 2; Get-Process Sonora -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+          }
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error'; StartTime = (Get-Date).AddMinutes(-15) } -ErrorAction SilentlyContinue | ForEach-Object { ($_.Message -split "`n" | Select-String 'Faulting module name|Fault offset') -join ' ' }
+          exit 0
