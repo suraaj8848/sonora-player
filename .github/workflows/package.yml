@@ -119,10 +119,10 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          $env:SONORA_BIND = '127.0.0.1'; $env:SONORA_ADDRESS = '127.0.0.1'; $env:SONORA_RESOURCES = "$PWD\resources"; $bad = 0
+          $cp = (@((Get-ChildItem jars -Directory).FullName) + 'jars\*') -join ';'; $env:SONORA_BIND = '127.0.0.1'; $env:SONORA_ADDRESS = '127.0.0.1'; $env:SONORA_RESOURCES = "$PWD\resources"; $bad = 0
           foreach ($t in 'MatchTest', 'LibraryTest', 'SyncTest', 'LinkTest', 'UiTest#thePlayButtonDoesNotFlicker', 'UiTest#theSpaceBarKnowsWhenSomebodyWrites', 'SpotifyLiveTest#aSingleSong') {
             $env:SONORA_HOME = "$env:RUNNER_TEMP\" + ($t -replace '\W', '-'); New-Item -ItemType Directory -Force $env:SONORA_HOME | Out-Null
-            "== $t"; & java -Xmx1g '-Djava.awt.headless=true' -cp 'jars\*' app.sonora.player.Run $t 2>&1 | Tee-Object "$env:SONORA_HOME.log" | Select-String '^(ok  |FAIL|NOT RUN|ran )' | ForEach-Object { $_.Line.Substring(0, [Math]::Min(300, $_.Line.Length)) }
+            "== $t"; & java -Xmx1g '-Djava.awt.headless=true' -cp $cp app.sonora.player.Run $t 2>&1 | Tee-Object "$env:SONORA_HOME.log" | Select-String '^(ok  |FAIL|NOT RUN|ran )' | ForEach-Object { $_.Line.Substring(0, [Math]::Min(300, $_.Line.Length)) }
             if (-not (Select-String -Path "$env:SONORA_HOME.log" -Pattern '^ran .*bad 0')) { "PROBLEM $t"; Get-Content "$env:SONORA_HOME.log" -Tail 12; if ($t -notlike 'Spotify*') { $bad = 1 } }
           }
           exit $bad
