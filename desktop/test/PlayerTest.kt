@@ -70,8 +70,9 @@ class PlayerTest {
 
     @Test fun d_equalizerVolumeSpeedAndPitchChangeTheSound() {
         fun play(name: String, change: () -> Unit): ShortArray { change(); val t = Tape(); player.play(listOf(song(name)), 0, 0, false); until("playing") { now.playing }; Thread.sleep(1500); player.pause(); return middle(t.stop(), 0.8) }
-        val flat = level(play("Low") {}, 62.0)
-        val boosted = level(play("Low") { Eq.set(EqSettings(bass = 12f)) }, 62.0)
+        fun steps(s: ShortArray) = s.toList().chunked(RATE / 10).filter { it.size == RATE / 10 }.joinToString(" ") { "%.1f".format(level(it.toShortArray(), 62.0)) }
+        val plain = play("Low") {}; val flat = level(plain, 62.0); val low = play("Low") { Eq.set(EqSettings(bass = 12f)) }; val boosted = level(low, 62.0)
+        println("LEVELS plain $flat: ${steps(plain)} | bass $boosted: ${steps(low)}")
         assertTrue("bass boost gives ${boosted - flat} dB", boosted - flat in 8.0..14.0)
         val cut = level(play("Low") { Eq.set(EqSettings(bands = EqSettings().bands.mapIndexed { i, b -> if (i == 1) b.copy(gain = -12f) else b })) }, 62.0)
         assertTrue("cut gives ${cut - flat} dB", cut - flat in -14.0..-10.0)

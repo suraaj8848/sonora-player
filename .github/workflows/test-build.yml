@@ -53,7 +53,7 @@ jobs:
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          mkdir -p small/pc/lib small/pictures small/phone; cp -r give/pc/. small/pc/
+          mkdir -p small/pc/lib small/pictures small/phone; cp -r give/pc/. small/pc/; cp desktop/resources/linux-x64/libmusic_jni.so small/pc/
           for j in $(tr ':' '\n' < desktop/build/test-classpath.txt | grep -E 'ui-test|coroutines-test|junit|hamcrest'); do cp "$j" small/pc/lib/; done
           for f in give/pictures/*.png; do ffmpeg -v error -y -i "$f" -vf "scale='min(900,iw)':-2" -q:v 6 "small/pictures/$(basename "$f" .png).jpg" || true; done
           gh run download 52383145765 -n sonora-test -D before

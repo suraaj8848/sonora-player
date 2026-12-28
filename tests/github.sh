@@ -14,7 +14,7 @@ part() {
 measured() {
     local name=$1 try
     for try in 1 2 3; do rm -rf "$OUT/$name.home"; part "$@"; grep -q "^ran .*bad 0" "$OUT/$name.log" && return
-        echo "try $try of $name:"; grep "^FAIL" "$OUT/$name.log" | cut -c1-200; done
+        echo "try $try of $name:"; grep -E "^(FAIL|LEVELS)" "$OUT/$name.log" | cut -c1-400; done
 }
 part match MatchTest & part library LibraryTest & part sync SyncTest & wait
 # These measure sound or use the same ports, so they run alone.
@@ -30,7 +30,7 @@ part back UiTest#backGoesOneStepAtATime
 part net-spotify SpotifyLiveTest & part net-key ApiKeyTest & wait
 part net-links UiTest#linksLongListsAndImports & part net-search UiTest#searchPlayVideoLyricsAndDownload & wait
 ( timeout 600 python3 tests/wifi.py; echo "wifi ended with $?" ) > "$OUT/wifi.log" 2>&1
-grep -hE "^(ok  |FAIL|NOT RUN|ran |PASS|wifi ended|LIST|LIVE)" "$OUT"/*.log | cut -c1-330
+grep -hE "^(ok  |FAIL|NOT RUN|ran |PASS|wifi ended|LIST|LIVE|LEVELS)" "$OUT"/*.log | cut -c1-330
 bad=0
 for l in "$OUT"/*.log; do n=$(basename "$l" .log); [[ $n == wifi ]] && { grep -q "wifi ended with 0" "$l" || { echo "PROBLEM wifi"; tail -8 "$l"; bad=1; }; continue; }
     grep -q "^ran .*bad 0" "$l" && continue; echo "PROBLEM $n"; tail -12 "$l" | cut -c1-300; [[ $n == net-* ]] || bad=1; done
