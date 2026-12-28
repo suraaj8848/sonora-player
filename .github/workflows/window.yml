@@ -1,0 +1,40 @@
+name: Window diagnosis
+on:
+  push:
+    branches: ["window/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { v: ["0.7.2", "0.7.3"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          $ErrorActionPreference = 'Continue'; New-Item -ItemType Directory pictures | Out-Null
+          if ('${{ matrix.v }}' -eq '0.7.2') { gh release download v0.7.2 -p '*windows.exe' -D setup } else { gh run download 52397624730 -n windows -D setup }
+          $s = (Get-ChildItem setup\*.exe).FullName; $s; Get-Process Sonora -ErrorAction SilentlyContinue; Start-Process $s '/S' -Wait; $dir = "$env:ProgramFiles\Sonora"
+          Get-ChildItem $dir | Format-Table Name, Length; Get-ChildItem $dir\app, $dir\runtime\bin | Format-Table Name, Length; Get-ChildItem $dir\resources -Recurse -File | Format-Table FullName, Length
+          "options:"; Get-Content $dir\app\options.txt
+          Get-ChildItem env: | Where-Object { $_.Name -match 'JAVA|JDK|_OPTIONS|SKIKO' } | Format-Table -AutoSize
+          foreach ($try in 'plain', 'nojava', 'noarchive') {
+            "=== $try"; if ($try -eq 'nojava') { Get-ChildItem env: | Where-Object { $_.Name -match 'JAVA' } | ForEach-Object { Remove-Item "env:$($_.Name)" } }
+            if ($try -eq 'noarchive') { Remove-Item "$dir\app\classes.jsa" -ErrorAction SilentlyContinue }
+            $p = Start-Process "$dir\Sonora.exe" -PassThru -RedirectStandardOutput "$try.out" -RedirectStandardError "$try.err"; $h = $p.Handle
+            foreach ($i in 1..30) { if ($p.HasExited) { break }; $p.Refresh(); Start-Sleep 1 }
+            "ended $($p.HasExited) code $($p.ExitCode) window $($p.MainWindowHandle) title '$($p.MainWindowTitle)' after $i s"
+            "--- out"; Get-Content "$try.out" -Tail 40; "--- err"; Get-Content "$try.err" -Tail 60
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($m); $g.CopyFromScreen(0, 0, 0, 0, $m.Size); $m.Save("$PWD\pictures\$try.png")
+            Get-Process Sonora -ErrorAction SilentlyContinue | Format-Table Id, MainWindowHandle, MainWindowTitle, WorkingSet64; Start-Process "$dir\Sonora.exe" '--quit' -Wait; Start-Sleep 3; Get-Process Sonora -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+          Get-ChildItem . -Filter hs_err* | ForEach-Object { "== $($_.Name)"; Get-Content $_ -TotalCount 60 }
+          Get-ChildItem "$env:LOCALAPPDATA\Sonora" -Recurse -ErrorAction SilentlyContinue | Format-Table FullName, Length
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = (Get-Date).AddMinutes(-15) } -ErrorAction SilentlyContinue | Select-Object -First 6 | ForEach-Object { $_.Message.Substring(0, [Math]::Min(700, $_.Message.Length)) }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "windows-${{ matrix.v }}", path: pictures, retention-days: 3 }
