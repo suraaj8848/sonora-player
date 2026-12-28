@@ -585,13 +585,19 @@ fun DownloadsScreen(vm: PlayerVm, access: Access) {
     val waiting = vm.downloads.values.count { it.state == Download.QUEUED }
     var how by remember { mutableIntStateOf(vm.sorting("downloads").coerceIn(DOWNLOAD_SORTS.indices)) }
     var groupsHow by remember { mutableIntStateOf(vm.sorting("download groups").coerceIn(GROUP_SORTS.indices)) }
-    @Composable fun sorter() = Row(Modifier.padding(start = 4.dp)) { SortButton(DOWNLOAD_SORTS, how) { how = it; vm.sort("downloads", it) } }
-    val list = remember(vm.songs, vm.added, query, view, group, how) {
+    // Downloaded playlists do have an order of their own. That tab begins with it and remembers its own choice.
+    var mixedHow by remember { mutableIntStateOf(vm.sorting("downloaded").coerceIn(0, DOWNLOAD_SORTS.size)) }
+    @Composable fun sorter() = Row(Modifier.padding(start = 4.dp)) {
+        if (view == 1) SortButton(listOf(SORTS[0]) + DOWNLOAD_SORTS, mixedHow) { mixedHow = it; vm.sort("downloaded", it) }
+        else SortButton(DOWNLOAD_SORTS, how) { how = it; vm.sort("downloads", it) }
+    }
+    fun ordered(l: List<Song>) = if (view != 1) sortDownloads(l, how, vm.added) else if (mixedHow == 0) l else sortDownloads(l, mixedHow - 1, vm.added)
+    val list = remember(vm.songs, vm.added, query, view, group, how, mixedHow) {
         val q = query.trim()
-        sortDownloads(vm.songs.filter {
+        ordered(vm.songs.filter {
             (q.isEmpty() || it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)) && (view != 1 || it.online) &&
                 (group == null || (if (byArtist) it.artist else it.album) == group)
-        }, how, vm.added)
+        })
     }
     @Composable fun top() = Column {
         Header("Downloads")
@@ -622,7 +628,7 @@ fun DownloadsScreen(vm: PlayerVm, access: Access) {
         var open by rememberSaveable { mutableStateOf<String?>(null) }
         var menu by remember { mutableStateOf<Song?>(null) }
         val state = rememberLazyListState()
-        val alone = sortDownloads(vm.resolve(singles.flatMap { it.keys }), how, vm.added)
+        val alone = ordered(vm.resolve(singles.flatMap { it.keys }))
         Box {
             LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 24.dp)) {
                 item { top() }
@@ -643,8 +649,8 @@ fun DownloadsScreen(vm: PlayerVm, access: Access) {
                         }
                     }
                     if (open == b.id) {
-                        val mine = vm.resolve(own).let { if (how == 0) it else sortDownloads(it, how, vm.added) }
-                        items(mine, key = { b.id + it.key }) { s -> SongRow(vm, s, { menu = s }) { val whole = vm.resolve(b.keys).let { if (how == 0) it else sortDownloads(it, how, vm.added) }; vm.play(whole, whole.indexOfFirst { it.key == s.key }.coerceAtLeast(0)) } }
+                        val mine = ordered(vm.resolve(own))
+                        items(mine, key = { b.id + it.key }) { s -> SongRow(vm, s, { menu = s }) { val whole = ordered(vm.resolve(b.keys)); vm.play(whole, whole.indexOfFirst { it.key == s.key }.coerceAtLeast(0)) } }
                         if (own.size < b.keys.size) item { Text("${songs(b.keys.size - own.size)} more of this list are shown under an older download above. They are stored only once.", Modifier.padding(20.dp, 6.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
