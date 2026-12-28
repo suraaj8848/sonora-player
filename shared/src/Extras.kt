@@ -130,22 +130,24 @@ private fun RepairSheet(vm: PlayerVm, p: Playlist, close: () -> Unit) {
     var problem by remember { mutableStateOf("") }
     var at by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
+    // Not read from `job`: an answer that comes at once is there before `job` is.
+    var busy by remember { mutableStateOf(false) }
     val off = remember { mutableStateListOf<Repair.Change>() }
     fun start(file: PickedFile?) {
-        if (job?.isActive == true) return
-        problem = ""; at = null
-        job = scope.launch { val (found, why) = vm.compare(p, link, file) { n, all -> at = n to all }; plan = found; problem = why; job = null }
+        if (busy) return
+        problem = ""; at = null; busy = true
+        job = scope.launch { val (found, why) = vm.compare(p, link, file) { n, all -> at = n to all }; plan = found; problem = why; busy = false }
     }
     val pick = rememberFilePicker { start(it) }
     val done = plan
     val left = done?.changes.orEmpty() - off.toSet()
     // Leaving the sheet stops the search. Nothing was changed until then.
     Sheeted("Repair from Spotify", p.name, close, { if (left.isNotEmpty()) Main("Change ${songs(left.size)}") { close(); vm.repair(p, left) } else if (done != null) Main("Done", act = close) }) {
-        if (job != null) Column(Modifier.fillMaxWidth().padding(20.dp, 16.dp, 20.dp, 32.dp), Arrangement.spacedBy(12.dp)) {
+        if (busy) Column(Modifier.fillMaxWidth().padding(20.dp, 16.dp, 20.dp, 32.dp), Arrangement.spacedBy(12.dp)) {
             val a = at
             if (a == null || a.second == 0) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ a.first.toFloat() / a.second }, Modifier.fillMaxWidth())
             Text(if (a == null) "Reading the original…" else "Checking songs that may be wrong: ${a.first} of ${a.second}")
-            OutlinedButton({ job?.cancel(); job = null; at = null }) { Text("Cancel") }
+            OutlinedButton({ job?.cancel(); busy = false; at = null }) { Text("Cancel") }
         }
         else if (done == null) Column(Modifier.fillMaxWidth().padding(20.dp, 4.dp, 20.dp, 32.dp), Arrangement.spacedBy(12.dp)) {
             Text(if (p.spotify == null) "Paste the link of the same playlist on Spotify. Sonora compares both and shows every change before anything is replaced." else "Sonora compares this playlist with its original and shows every change before anything is replaced.")
@@ -257,10 +259,10 @@ fun RecapScreen(vm: PlayerVm) {
         if (r == null) item { Message(Icons.Default.Insights, "Nothing here yet. Play some music, and your top songs, artists and hours appear here month by month.") }
         else {
             item { Chips { (years.filter { y -> months.count { it.startsWith(y) } > 0 } + months).forEach { m -> Chip(m == period, { chosen = m }, Recap.name(m)) } } }
-            item { FlowRow(Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp), Arrangement.spacedBy(40.dp), Arrangement.spacedBy(12.dp)) {
-                @Composable fun number(big: String, small: String) = Column(Modifier.semantics(true) { contentDescription = "$big $small" }) { Text(big, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold); Text(small, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+            item { BoxWithConstraints { val wide = maxWidth > 480.dp; FlowRow(Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp), Arrangement.spacedBy(if (wide) 40.dp else 28.dp), Arrangement.spacedBy(12.dp)) {
+                @Composable fun number(big: String, small: String) = Column(Modifier.semantics(true) { contentDescription = "$big $small" }) { Text(big, style = if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text(small, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
                 number(Recap.hours(r.ms), "listened"); number("${r.plays}", if (r.plays == 1) "song played" else "songs played"); number("${r.artists.size}", if (r.artists.size == 1) "artist" else "artists")
-            } }
+            } } }
             val top = r.songs.take(50)
             if (top.isNotEmpty()) item { FlowRow(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(8.dp)) {
                 Pill(Icons.Default.PlayArrow, "Play", true) { vm.play(top.map { it.first }) }

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The tests that need neither sound nor YouTube, side by side. Extra names can be given to run others.
+# The tests that do not measure sound and do not need YouTube, side by side. Sound goes to a silent output. Extra names can be given to run others.
 set -uo pipefail
 cd "$(dirname "$0")/.."; ROOT=$PWD; OUT=$ROOT/desktop/build/quick; rm -rf "$OUT"; mkdir -p "$OUT"
+if [ -n "${CI:-}" ]; then pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=silent rate=48000 channels=2"; fi
 part() {
     local name=$1; shift
     ( cd desktop; export SONORA_HOME=$OUT/$name.home SONORA_BIND=127.0.0.1 SONORA_ADDRESS=127.0.0.1 SONORA_RESOURCES=$ROOT/desktop/resources/linux-x64; mkdir -p "$SONORA_HOME"
