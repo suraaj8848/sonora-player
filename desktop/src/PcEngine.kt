@@ -45,7 +45,7 @@ class PcEngine : Engine {
     private var job: Job? = null
     private val one = Mutex()
     @Volatile private var voice: Voice? = null
-    /** A jump inside the song that plays. The old sound goes on until the new place can be heard, so there is no pause. */
+    /** A jump inside the song that plays. What the speaker still has of the old place is played while the new one is opened, so there is no pause. */
     private class Hop(val at: Long)
     @Volatile private var hop: Hop? = null
     /** The song whose play is counted already. A jump inside a song is not another play of it. */
@@ -168,7 +168,7 @@ class PcEngine : Engine {
                     while (true) {
                         if (hop !== mine && hop != null) break
                         if (!wanted.value) {
-                            // What is still in the speaker during a jump belongs to the old place.
+                            // During a jump, all that is still in the speaker belongs to the old place.
                             val behind = if (mine != null) 0 else speaker.behind()
                             speaker.flush()
                             listener.save()
@@ -182,7 +182,6 @@ class PcEngine : Engine {
                         val size = v.read(chunk)
                         currentCoroutineContext().ensureActive()
                         if (size == 0) break
-                        if (mine != null) speaker.flush()
                         if (opening) synchronized(this) { me.ensureActive(); opening = false; show(); if (counted !== slot) { counted = slot; turn = Any(); val k = slot.song.key; scope.launch { Db.get().countPlay(k); Downloads.bump(); Link.touch() } } }
                         failures = 0
                         val length = length(slot)
@@ -204,9 +203,8 @@ class PcEngine : Engine {
                         val passed = size / FRAME * 1000.0 / RATE
                         listener.tick(turn, slot.song.key, if (length > 0) (stop - Skips.start(slot.song.key)).coerceAtLeast(1) else 0, passed, passed * v.speed)
                         val end = from + played * 1000.0 / RATE * v.speed
-                        landed()
                         val heard = (end - speaker.behind() * 1000.0 / RATE * v.speed).coerceAtLeast(from.toDouble())
-                        synchronized(this) { me.ensureActive(); if (hop == null) clock = Clock(heard, System.nanoTime(), v.speed, true, end) }
+                        synchronized(this) { me.ensureActive(); landed(); if (hop == null) clock = Clock(heard, System.nanoTime(), v.speed, true, end) }
                         // The next song is opened early, so there is no gap.
                         if (next == null && length > 0 && end > stop - 8000 - fade) after(slot)?.let { s -> runCatching { val at = begin(s); next = Ready(s, Voice(s.song, at, speed, pitch), at) } }
                         if (end >= stop) break
@@ -386,9 +384,12 @@ class PcEngine : Engine {
         val c = current ?: return
         if (ms <= 0) return restart(c)
         val at = ms.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
-        if (!wanted.value || !clock.running || opening || starving || hop != null || job?.isActive != true) return load(c, at)
-        bookmark()
+        val before = hop
+        if (!wanted.value || opening || starving || !clock.running && before == null || job?.isActive != true) return load(c, at)
+        if (before == null) bookmark()
         val h = Hop(at); hop = h; still(at); jumps.value++
+        // A second jump before the first one arrived: nobody waits for that place any more.
+        if (before != null) voice?.close()
         // Only when the new place takes long, for example because it is not loaded yet.
         scope.launch { delay(250); synchronized(this@PcEngine) { if (hop === h && !opening) { opening = true; show() } } }
         save()

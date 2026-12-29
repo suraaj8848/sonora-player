@@ -155,7 +155,7 @@ class PlayerTest {
             val s = tape.stop(); player.seek(20_000); player.toggle(); Thread.sleep(400); assertTrue("not playing", !now.playing); assertTrue("at ${player.position}", player.position in 20_000..20_400); player.toggle(); until("goes on") { now.playing && player.position > 20_300 }
             val loud = s.toList().chunked(48).map { c -> c.maxOf { abs(it.toInt()) } > 300 }; val holes = ArrayList<Int>(); var n = 0; for (l in loud.subList(loud.indexOf(true), loud.lastIndexOf(true) + 1)) if (l) { if (n > 2) holes += n; n = 0 } else n++
             println("JUMPS new place after $took ms; silent for $holes ms; not playing ${silent.size}; back ${back.size}")
-            assertTrue("went back: ${back.take(4)}", back.isEmpty()); assertTrue("paused: ${silent.take(4)}", silent.isEmpty()); assertTrue("holes of $holes ms", holes.all { it < 60 })
+            assertTrue("went back: ${back.take(4)}", back.isEmpty()); assertTrue("paused: ${silent.take(4)}", silent.isEmpty()); assertTrue("holes of $holes ms", holes.all { it < 30 })
             assertEquals("counts once", was + 1, plays())
         } finally { player.pause(); file.delete() }
     }
