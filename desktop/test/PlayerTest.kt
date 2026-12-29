@@ -61,7 +61,7 @@ class PlayerTest {
         val tape = Tape()
         player.play(listOf(song("Low"), song("High")), 0, 0, false)
         until("second song") { now.index == 1 && now.playing }
-        until("end") { !now.playing }
+        until("end") { !now.playing && !now.loading }
         val s = tape.stop(); val first = s.indexOfFirst { abs(it.toInt()) > 300 }; val last = s.indexOfLast { abs(it.toInt()) > 300 }
         val quiet = s.copyOfRange(first, last).toList().chunked(48).count { c -> c.maxOf { abs(it.toInt()) } < 100 }
         assertTrue("$quiet ms of silence between songs", quiet < 80)
@@ -85,7 +85,7 @@ class PlayerTest {
         assertEquals("half volume", -12.0, half - level(play("Middle") {}, 1000.0), 0.6)
         val high = play("Middle") { player.speed(1f, 1.5f) }
         assertTrue("pitch", level(high, 1500.0) > level(high, 1000.0) + 20)
-        player.speed(2f, 1f); val t = Tape(); player.play(listOf(song("Middle")), 0, 0, false); until("end") { now.playing }; until("end") { !now.playing }
+        player.speed(2f, 1f); val t = Tape(); player.play(listOf(song("Middle")), 0, 0, false); until("end") { now.playing }; until("end") { !now.playing && !now.loading }
         val s = t.stop(); assertEquals("double speed", 1.5, loudSeconds(s), 0.15); assertTrue("pitch stays", level(middle(s, 0.8), 1000.0) > -24)
         player.speed(1f, 1f)
     }
