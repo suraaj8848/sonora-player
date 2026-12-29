@@ -156,7 +156,7 @@ fun Dancing(moving: Boolean, size: Dp, colour: Color = Color.White) {
 fun SongArt(vm: PlayerVm, key: String?, art: String?, name: String, size: Dp, round: Boolean = false, on: Boolean = key != null && vm.now.key == key) = Box(contentAlignment = Alignment.Center) {
     @Suppress("NAME_SHADOWING") val on = on && !classic
     Art(art, size, round = round, name = name, icon = !on)
-    if (on) Box(Modifier.matchParentSize().clip(if (round) RoundedCornerShape(50) else corner(size)).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Dancing(vm.now.playing, size * 0.36f) }
+    if (on) Box(Modifier.matchParentSize().clip(if (round) RoundedCornerShape(50) else corner(size)).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Dancing(vm.now.on, size * 0.36f) }
 }
 
 /** Grey shapes in the places where covers and titles are about to appear. */
@@ -187,6 +187,7 @@ fun greeting(hour: Int) = when (hour) { in 5..11 -> "Good morning"; in 12..16 ->
 @Composable
 fun rememberPosition(vm: PlayerVm): MutableLongState {
     val at = remember { mutableLongStateOf(vm.position) }
-    LaunchedEffect(vm.now.item, vm.now.playing) { while (true) { withFrameNanos { }; at.longValue = vm.position; delay(500) } }
+    val jump by vm.engine.jumps.collectAsState()
+    LaunchedEffect(vm.now.item, vm.now.on, jump) { while (true) { withFrameNanos { }; at.longValue = vm.position; delay(500) } }
     return at
 }

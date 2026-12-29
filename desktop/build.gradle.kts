@@ -6,8 +6,8 @@ plugins {
     id("org.jetbrains.compose")
 }
 
-val appVersion = (findProperty("appVersion") as String?) ?: "0.8.0"
-val appCode = (findProperty("code") as String?) ?: "13"
+val appVersion = (findProperty("appVersion") as String?) ?: "0.8.1"
+val appCode = (findProperty("code") as String?) ?: "14"
 
 kotlin {
     jvmToolchain(21)

@@ -290,7 +290,7 @@ fun HomeScreen(vm: PlayerVm) {
             val song = vm.now.item?.let { it.title to it.artist } ?: vm.recent.firstNotNullOfOrNull { vm.byKey[it] }?.let { it.title to it.artist }
             Column(Modifier.fillMaxWidth().padding(16.dp, if (!style.scenic) 12.dp else if (style == Style.Dusk) 28.dp else if (LocalWide.current) 56.dp else 44.dp, 16.dp, 12.dp), Arrangement.spacedBy(4.dp)) {
                 Text(greeting(hour), style = if (LocalWide.current) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                if (song != null) Line((if (vm.now.playing) "Playing " else "Last played: ") + song.first + " • " + song.second, MaterialTheme.typography.bodyLarge)
+                if (song != null) Line((if (vm.now.on) "Playing " else "Last played: ") + song.first + " • " + song.second, MaterialTheme.typography.bodyLarge)
                 if (style == Style.Studio) Button({ vm.anything() }, Modifier.padding(top = 12.dp), colors = ButtonDefaults.buttonColors(Color.White, Color(0xFF15151B)), contentPadding = PaddingValues(20.dp, 12.dp)) { Icon(Icons.Default.PlayArrow, null, Modifier.padding(end = 8.dp)); Text("Play something", fontWeight = FontWeight.Bold) }
             }
         }

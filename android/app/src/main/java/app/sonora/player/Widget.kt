@@ -43,7 +43,7 @@ class Widget : AppWidgetProvider() {
                 val p = f.get()
                 when (what) {
                     // From the background Android 15 gives sound only to a service that was started in the foreground.
-                    "play" -> if (p.isPlaying) p.pause() else ContextCompat.startForegroundService(app, Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(ComponentName(app, PlaybackService::class.java))
+                    "play" -> if (on(p)) p.pause() else ContextCompat.startForegroundService(app, Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(ComponentName(app, PlaybackService::class.java))
                         .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)))
                     "next" -> p.seekToNext()
                     "prev" -> p.seekToPrevious()
@@ -67,8 +67,10 @@ class Widget : AppWidgetProvider() {
         fun show(c: Context, p: Player) {
             val m = p.currentMediaItem ?: return
             saved(c).edit { putString("key", m.mediaId); putString("title", "${m.mediaMetadata.title ?: ""}"); putString("artist", "${m.mediaMetadata.artist ?: ""}"); putString("art", m.mediaMetadata.artworkUri?.toString()) }
-            draw(c, p.isPlaying)
+            draw(c, on(p))
         }
+        /** Loading is not a pause: after a jump the button would change for a moment. */
+        private fun on(p: Player) = p.isPlaying || p.playWhenReady && p.playbackState == Player.STATE_BUFFERING
 
         private fun draw(c: Context, playing: Boolean) {
             val app = c.applicationContext

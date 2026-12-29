@@ -135,6 +135,31 @@ class PlayerTest {
         again.toggle(); repeat(100) { if (!again.state.value.playing) Thread.sleep(50) }; assertTrue(again.state.value.playing); again.close()
     }
 
+    /** The new place shows at once and never goes back, the sound has no hole, and the song still counts once. */
+    @Test fun g_aJumpInsideASongIsNoPause() {
+        val file = File(Platform.music, "long.flac"); ProcessBuilder("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=440:r=48000:d=120,pan=stereo|c0=c0|c1=c0", "-metadata", "title=Long tone", file.path).inheritIO().start().waitFor()
+        try {
+            fun plays() = Db.get().sql.rows("SELECT count FROM plays WHERE song=?", song("Long tone").key) { it.long(0) }.firstOrNull() ?: 0L
+            val was = plays(); val tape = Tape(); player.play(listOf(song("Long tone")), 0, 0, false); until("playing") { now.playing && player.position > 800 }
+            val back = ArrayList<String>(); val silent = ArrayList<String>(); val took = ArrayList<Long>()
+            for (to in listOf(60_000L, 10_000L, 90_000L, 30_000L, 100_000L, 5_000L)) {
+                player.seek(to); val t = System.nanoTime(); var moves = 0L
+                while (System.nanoTime() - t < 900_000_000) {
+                    val p = player.position; val ms = (System.nanoTime() - t) / 1_000_000; if (p < to || p > to + ms + 200) back += "$p instead of $to after $ms ms"; if (!now.playing) silent += "$to after $ms ms"
+                    if (moves == 0L && p > to) moves = ms; Thread.sleep(2)
+                }
+                took += moves
+            }
+            // Two quick ones, and a pause in the middle of a jump.
+            player.seek(40_000); player.seek(70_000); assertTrue(player.position in 70_000..70_100); until("goes on") { now.playing && player.position > 70_200 }; assertTrue("at ${player.position}", player.position < 73_000)
+            val s = tape.stop(); player.seek(20_000); player.toggle(); Thread.sleep(400); assertTrue("not playing", !now.playing); assertTrue("at ${player.position}", player.position in 20_000..20_400); player.toggle(); until("goes on") { now.playing && player.position > 20_300 }
+            val loud = s.toList().chunked(48).map { c -> c.maxOf { abs(it.toInt()) } > 300 }; val holes = ArrayList<Int>(); var n = 0; for (l in loud.subList(loud.indexOf(true), loud.lastIndexOf(true) + 1)) if (l) { if (n > 2) holes += n; n = 0 } else n++
+            println("JUMPS new place after $took ms; silent for $holes ms; not playing ${silent.size}; back ${back.size}")
+            assertTrue("went back: ${back.take(4)}", back.isEmpty()); assertTrue("paused: ${silent.take(4)}", silent.isEmpty()); assertTrue("holes of $holes ms", holes.all { it < 60 })
+            assertEquals("counts once", was + 1, plays())
+        } finally { player.pause(); file.delete() }
+    }
+
     // ---- With the internet
 
     private val clip = Song("yt:jNQXAC9IVRw", "Me at the zoo", "jawed", "YouTube", 19_000, null)

@@ -30,6 +30,8 @@ data class Playback(
 ) {
     val key get() = item?.key
     val video get() = item?.video == true
+    /** The song goes on. A jump or a slow connection is not a pause. */
+    val on get() = playing || loading
 }
 
 /** What plays the sound: Media3 on the phone, ffmpeg on the PC. */
@@ -38,6 +40,8 @@ interface Engine {
     val position: Long
     /** 0 while unknown. */
     val duration: Long
+    /** Changes with every jump inside a song, so that whatever shows the place can follow at once. */
+    val jumps: StateFlow<Int>
     fun play(list: List<Song>, start: Int, at: Long, shuffle: Boolean)
     fun toggle()
     fun next()

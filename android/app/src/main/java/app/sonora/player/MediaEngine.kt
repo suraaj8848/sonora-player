@@ -31,12 +31,15 @@ class MediaEngine(context: Context) : Engine {
     private val future = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync()
     var controller by mutableStateOf<MediaController?>(null); private set
     override val state = MutableStateFlow(Playback())
+    override val jumps = MutableStateFlow(0)
 
     init {
         future.addListener({
             controller = runCatching { future.get() }.getOrNull()?.also { c ->
                 c.addListener(object : Player.Listener {
-                    override fun onEvents(player: Player, events: Player.Events) = snapshot(player, events.contains(Player.EVENT_TIMELINE_CHANGED))
+                    override fun onEvents(player: Player, events: Player.Events) {
+                        snapshot(player, events.contains(Player.EVENT_TIMELINE_CHANGED)); if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) jumps.value++
+                    }
                 })
                 snapshot(c, true)
             }

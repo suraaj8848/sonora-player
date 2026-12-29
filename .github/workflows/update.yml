@@ -1,4 +1,4 @@
-# Updates, as a user does them: 0.7.3 with a full library, then this version, then a next one with the button inside the app.
+# Updates, as a user does them: 0.8.0 with a full library, then this version, then a next one with the button inside the app.
 # Started by a push to a branch called update/... The next version is this one with a higher number, signed with a key made here for the test.
 name: Update test
 on:
@@ -8,7 +8,7 @@ permissions:
   contents: read
   actions: read
 env:
-  OLD_RUN: "52403324996"
+  OLD_RUN: "52414265609"
 jobs:
   pc:
     runs-on: ubuntu-24.04
@@ -71,7 +71,7 @@ jobs:
           sudo apt-get install -yq ./give/new.deb > /tmp/plain.log 2>&1 && echo "ok   installs without a desktop" || { echo "FAIL installs without a desktop"; tail -20 /tmp/plain.log; exit 1; }
           sudo apt-get purge -yq sonora > /tmp/plain.log 2>&1 && echo "ok   and can be removed" || { echo "FAIL removing"; tail -20 /tmp/plain.log; exit 1; }
           sudo mkdir -p /usr/share/applications /usr/share/desktop-directories /etc/xdg/menus/applications-merged
-          xvfb-run -a -s "-screen 0 1280x840x24" dbus-run-session -- bash -c 'openbox & sleep 1; python3 tests/update/linux.py old/sonora_0.7.3_amd64.deb give/new.deb "$(cat give/next)" http://127.0.0.1:8123 pictures' && r=0 || r=$?; cat /tmp/update-home/data/update/log 2> /dev/null || true; tail -20 /tmp/feed.log || true; exit $r
+          xvfb-run -a -s "-screen 0 1280x840x24" dbus-run-session -- bash -c 'openbox & sleep 1; python3 tests/update/linux.py old/sonora_0.8.0_amd64.deb give/new.deb "$(cat give/next)" http://127.0.0.1:8123 pictures' && r=0 || r=$?; cat /tmp/update-home/data/update/log 2> /dev/null || true; tail -20 /tmp/feed.log || true; exit $r
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: update-linux-pictures, path: pictures, retention-days: 3 }
@@ -119,7 +119,7 @@ jobs:
         run: |
           set -e; export JAVA_HOME=$HOME/Android/jdk-21 ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370; unset ANDROID_SDK_ROOT; mkdir -p apk
           one() { (cd "$1/android/native" && cargo ndk -t x86_64 --platform 26 -o ../app/src/main/jniLibs build --release 2>&1 | tail -1); "$HOME/Android/gradle-9.9.4/bin/gradle" -p "$1/android" --console=plain --no-daemon $3 :app:assembleDebug $4 2>&1 | grep -vE "^> Task|^$" | tail -30; cp "$1"/android/app/build/outputs/apk/debug/app-x86_64-debug.apk "apk/$2.apk"; }
-          git fetch -q origin package/0.7.3-wait; git worktree add -q ../old "$(cat tests/update/old-commit)"
+          git fetch -q origin tag v0.8.0; git worktree add -q ../old "$(cat tests/update/old-commit)"
           T=android/app/src/androidTest/java/app/sonora/player; cp tests/update/FillTest.kt ../old/$T/; cp tests/update/FillTest.kt $T/
           one ../old old "" :app:assembleDebugAndroidTest; cp ../old/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apk/old-test.apk
           one . new "" :app:assembleDebugAndroidTest; cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apk/new-test.apk
@@ -142,7 +142,7 @@ jobs:
           P=app.sonora.player; bad=0; V=$(cat apk/this); N=$(cat apk/next)
           t() { timeout 400 $adb shell am instrument -w -e class "$P.$1" "${@:3}" $P.debug.test/androidx.test.runner.AndroidJUnitRunner > /tmp/t.log 2>&1; if grep -q "^OK (" /tmp/t.log && ! grep -q "assumption" /tmp/t.log; then echo "ok   $2"; else echo "FAIL $2"; head -30 /tmp/t.log | cut -c1-300; bad=1; fi; }
           version() { $adb shell dumpsys package $P.debug | grep -m1 -oP 'versionName=\K\S+'; }
-          $adb install -r -g apk/old.apk; $adb install -r -g apk/old-test.apk; t "FillTest#fill" "0.7.3 is filled" -e step fill; t "FillTest#check" "and has it all" -e step check -e version 0.7.3
+          $adb install -r -g apk/old.apk; $adb install -r -g apk/old-test.apk; t "FillTest#fill" "0.8.0 is filled" -e step fill; t "FillTest#check" "and has it all" -e step check -e version 0.8.0
           $adb install -r -g apk/new.apk; $adb install -r -g apk/new-test.apk; $adb shell monkey -p $P.debug -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 8; t "FillTest#check" "$V over it keeps everything" -e step check -e version $V
           $adb shell appops set $P.debug REQUEST_INSTALL_PACKAGES allow
           t "NewVersionTest#aForeignOrDamagedFileIsRefused" "foreign and damaged files are refused" -e feed http://10.0.2.2:8123

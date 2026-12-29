@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""0.7.3 with a full library, then 0.8.0, then the next version with the button inside the app.
+"""The version before with a full library, then this one, then the next version with the button inside the app.
 Usage, inside a display, a session bus and a sound server: linux.py <old.deb> <new.deb> <next version> <address with good/ and damaged/> <folder for pictures>"""
 import os, shutil, subprocess, sys, time
 OLD, NEW, NEXT, FEED, OUT = sys.argv[1:]; HOME = '/tmp/update-home'; HERE = os.path.dirname(os.path.abspath(__file__)); bad = 0; os.makedirs(OUT, exist_ok=True)

@@ -475,6 +475,21 @@ class UiTest : Screens() {
             repeat(25) { mainClock.advanceTimeBy(16); Thread.sleep(8); assertEquals("after a jump to $at, loading ${vm.now.loading}", before, places()) }
         }
         wait("still plays") { vm.now.playing }
+        // With the mouse: the knob goes straight to the new place, and nothing says that the song stopped.
+        val slider = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress)
+        fun line() = onAllNodes(slider).fetchSemanticsNodes().maxBy { it.boundsInRoot.width }
+        fun knob() = line().config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo].let { (it.current - it.range.start) / (it.range.endInclusive - it.range.start) }
+        val wrong = ArrayList<String>()
+        for (to in listOf(0.6f, 0.2f, 0.85f, 0.1f, 0.7f, 0.3f)) {
+            val b = line().boundsInRoot; onRoot().performMouseInput { click(androidx.compose.ui.geometry.Offset(b.left + 10 + (b.width - 20) * to, b.center.y)) }
+            repeat(45) { i ->
+                mainClock.advanceTimeBy(16); Thread.sleep(12)
+                if (knob() !in to - 0.02f..to + 0.07f) wrong += "knob at ${knob()} instead of $to in picture $i"
+                if (!vm.now.on) wrong += "says it stopped, after $to in picture $i"
+                if (onAllNodes(hasText("Paused")).fetchSemanticsNodes().isNotEmpty()) wrong += "shows Paused, after $to in picture $i"
+            }
+        }
+        assertTrue("${wrong.size} wrong: ${wrong.take(6)}", wrong.isEmpty())
     }
 
     @Test fun downloadsHaveASortMenu() {

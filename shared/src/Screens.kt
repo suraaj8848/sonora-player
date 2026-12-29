@@ -239,11 +239,11 @@ private fun Sidebar(vm: PlayerVm, tab: Tab, panel: SidePanel, room: () -> Float,
         if (gallery) vm.now.item?.let { m ->
             HorizontalDivider(Modifier.padding(12.dp, 8.dp))
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp)) {
-                Text(if (vm.now.playing) "Now playing" else "Paused", color = c.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                Text(if (vm.now.on) "Now playing" else "Paused", color = c.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Art(m.art, 56.dp, name = m.title)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Line(m.title, MaterialTheme.typography.bodyMedium); Line(m.artist, MaterialTheme.typography.bodySmall, c.onSurfaceVariant) }
-                    Dancing(vm.now.playing, 18.dp, c.primary)
+                    Dancing(vm.now.on, 18.dp, c.primary)
                 }
             }
         }

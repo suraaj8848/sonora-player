@@ -45,10 +45,18 @@ class PcEngine : Engine {
     private var job: Job? = null
     private val one = Mutex()
     @Volatile private var voice: Voice? = null
+    /** A jump inside the song that plays. The old sound goes on until the new place can be heard, so there is no pause. */
+    private class Hop(val at: Long)
+    @Volatile private var hop: Hop? = null
+    /** The song whose play is counted already. A jump inside a song is not another play of it. */
+    @Volatile private var counted: Slot? = null
+    /** Another object every time a song begins. */
+    @Volatile private var turn = Any()
+    private val listener = Listener { song, month, plays, ms -> scope.launch { Db.get().hear(song, month, plays, ms) } }
 
     override val state = MutableStateFlow(Playback())
     /** Changes with every jump inside a song, so the picture can follow. */
-    val jumps = MutableStateFlow(0)
+    override val jumps = MutableStateFlow(0)
     val volume = MutableStateFlow(saved.int("volume", 100))
 
     // The clock: at time `stamp` the listener heard position `heard`.
@@ -97,6 +105,8 @@ class PcEngine : Engine {
         if (job?.isActive == true && clock.running) bookmark()
         job?.cancel()
         voice?.close()
+        hop = null
+        if (slot !== current || at == 0L) counted = null
         if (slot !== current) current?.video = false
         current = slot
         wanted.value = play && slot != null
@@ -115,10 +125,10 @@ class PcEngine : Engine {
         var from = start
         var failures = 0
         var next: Ready? = null
-        var counted: Slot? = null
-        // Another object every time a song begins.
-        var turn = Any()
-        val listener = Listener { song, month, plays, ms -> scope.launch { Db.get().hear(song, month, plays, ms) } }
+        // The jump this run is making.
+        var mine: Hop? = null
+        // A run that was replaced must not say anything about where the song is. That moved the bar back for a moment after every jump.
+        fun landed() { if (mine != null) synchronized(this) { me.ensureActive(); if (hop === mine) hop = null; mine = null } }
         var speaker = try { Speaker.open() } catch (e: IOException) { Messages.show(e.message!!); wanted.value = false; opening = false; return show() }
         val eq = Native.create(RATE, 2)
         var applied: EqSettings? = null
@@ -156,12 +166,14 @@ class PcEngine : Engine {
                     voice = v
                     currentCoroutineContext().ensureActive()
                     while (true) {
+                        if (hop !== mine && hop != null) break
                         if (!wanted.value) {
-                            val behind = speaker.behind()
+                            // What is still in the speaker during a jump belongs to the old place.
+                            val behind = if (mine != null) 0 else speaker.behind()
                             speaker.flush()
                             listener.save()
                             val heard = from + (played - behind) * 1000.0 / RATE * v.speed
-                            still(heard.toLong().coerceAtLeast(0))
+                            synchronized(this) { me.ensureActive(); if (hop === mine) still(heard.toLong().coerceAtLeast(from)) }
                             wanted.first { it }
                             var again = behind * FRAME
                             val rest = history.reversed().takeWhile { val need = again > 0; again -= it.size; need }.reversed()
@@ -170,7 +182,8 @@ class PcEngine : Engine {
                         val size = v.read(chunk)
                         currentCoroutineContext().ensureActive()
                         if (size == 0) break
-                        if (opening) { opening = false; show(); if (counted !== slot) { counted = slot; turn = Any(); val k = slot.song.key; scope.launch { Db.get().countPlay(k); Downloads.bump(); Link.touch() } } }
+                        if (mine != null) speaker.flush()
+                        if (opening) synchronized(this) { me.ensureActive(); opening = false; show(); if (counted !== slot) { counted = slot; turn = Any(); val k = slot.song.key; scope.launch { Db.get().countPlay(k); Downloads.bump(); Link.touch() } } }
                         failures = 0
                         val length = length(slot)
                         val stop = if (length > 0) Skips.end(slot.song.key, length) else Long.MAX_VALUE
@@ -191,14 +204,16 @@ class PcEngine : Engine {
                         val passed = size / FRAME * 1000.0 / RATE
                         listener.tick(turn, slot.song.key, if (length > 0) (stop - Skips.start(slot.song.key)).coerceAtLeast(1) else 0, passed, passed * v.speed)
                         val end = from + played * 1000.0 / RATE * v.speed
-                        clock = Clock(end - speaker.behind() * 1000.0 / RATE * v.speed, System.nanoTime(), v.speed, true, end)
+                        landed()
+                        val heard = (end - speaker.behind() * 1000.0 / RATE * v.speed).coerceAtLeast(from.toDouble())
+                        synchronized(this) { me.ensureActive(); if (hop == null) clock = Clock(heard, System.nanoTime(), v.speed, true, end) }
                         // The next song is opened early, so there is no gap.
                         if (next == null && length > 0 && end > stop - 8000 - fade) after(slot)?.let { s -> runCatching { val at = begin(s); next = Ready(s, Voice(s.song, at, speed, pitch), at) } }
                         if (end >= stop) break
                         Skips.at(slot.song.key, end.toLong())?.let { skipped = it.to }
                         if (skipped != null) break
                     }
-                    if (played == 0L && from == 0L && skipped == null) throw IOException("Empty file")
+                    if (played == 0L && from == 0L && skipped == null && hop === mine) throw IOException("Empty file")
                 } catch (e: CancellationException) { throw e } catch (e: Speaker.Lost) {
                     // The desktop's sound server restarted, for example.
                     currentCoroutineContext().ensureActive()
@@ -210,6 +225,9 @@ class PcEngine : Engine {
                     continue
                 } catch (e: Exception) { currentCoroutineContext().ensureActive(); problem = e }
                 v?.close()
+                val to = hop
+                if (to != null && to !== mine) { mine = to; from = to.at; continue }
+                landed()
                 if (problem != null) {
                     val here = position
                     if (slot.song.online && !gone(problem) && offline(problem)) {
@@ -217,7 +235,7 @@ class PcEngine : Engine {
                         if (local != null) {
                             Messages.show("No internet connection. Going on with songs that are on this PC.")
                             slot = local; counted = null; from = begin(slot)
-                            synchronized(this) { me.ensureActive(); current = slot; opening = true; still(from); jumps.value++; Eq.playing(slot.song.key, slot.song.title) }
+                            synchronized(this) { me.ensureActive(); hop = null; current = slot; opening = true; still(from); jumps.value++; Eq.playing(slot.song.key, slot.song.title) }
                             show(); save()
                             continue
                         }
@@ -262,7 +280,7 @@ class PcEngine : Engine {
                     counted = null
                 }
                 from = next?.takeIf { it.slot === slot }?.start ?: begin(slot)
-                synchronized(this) { me.ensureActive(); if (slot !== current) current?.video = false; current = slot; opening = true; still(from); jumps.value++; Eq.playing(slot.song.key, slot.song.title) }
+                synchronized(this) { me.ensureActive(); hop = null; if (slot !== current) current?.video = false; current = slot; opening = true; still(from); jumps.value++; Eq.playing(slot.song.key, slot.song.title) }
                 show(); save()
             }
         } finally {
@@ -281,8 +299,8 @@ class PcEngine : Engine {
     }
 
     private suspend fun finish(slot: Slot) {
-        currentCoroutineContext().ensureActive()
-        synchronized(this) { job = null; wanted.value = false; opening = false; ended = true; still(length(slot)) }
+        val me = currentCoroutineContext()
+        synchronized(this) { me.ensureActive(); hop?.let { return load(slot, it.at, true) }; job = null; wanted.value = false; opening = false; ended = true; still(length(slot)) }
         show(); save()
     }
     private var ended = false
@@ -363,7 +381,18 @@ class PcEngine : Engine {
     }
     /** From the very beginning, even in an episode the listener was in the middle of. */
     private fun restart(s: Slot) { Places.forget(s.song.key); still(0); load(s, 0) }
-    override fun seek(ms: Long): Unit = synchronized(this) { ended = false; if (ms <= 0) restart(current ?: return) else load(current ?: return, ms.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
+    override fun seek(ms: Long): Unit = synchronized(this) {
+        ended = false
+        val c = current ?: return
+        if (ms <= 0) return restart(c)
+        val at = ms.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
+        if (!wanted.value || !clock.running || opening || starving || hop != null || job?.isActive != true) return load(c, at)
+        bookmark()
+        val h = Hop(at); hop = h; still(at); jumps.value++
+        // Only when the new place takes long, for example because it is not loaded yet.
+        scope.launch { delay(250); synchronized(this@PcEngine) { if (hop === h && !opening) { opening = true; show() } } }
+        save()
+    }
     override fun jump(index: Int): Unit = synchronized(this) { load(queue.getOrNull(index) ?: return, 0, true) }
     override fun again(): Unit = synchronized(this) { load(current ?: return, 0) }
     override fun shuffle(on: Boolean): Unit = synchronized(this) { shuffled = on; saved["shuffle"] = "$on"; arrange(current); show() }

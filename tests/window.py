@@ -31,13 +31,24 @@ click(110, 254); time.sleep(3); shot('1-downloads'); click(500, 452); ok('a song
 # Shuffle, previous and play, filmed while somebody jumps around in the song.
 bw, bh = 148, 56
 film = subprocess.Popen(['ffmpeg', '-v', 'error', '-f', 'x11grab', '-draw_mouse', '0', '-framerate', '60', '-video_size', f'{bw}x{bh}', '-i', f'{os.environ["DISPLAY"]}+{L + W - 417},{T + H - 58}', '-t', '9', '-pix_fmt', 'gray', '-f', 'rawvideo', HOME + '/bar.raw'])
+kw, places = 400, (450, 640, 500, 690, 420, 600, 470, 660)
+knobs = subprocess.Popen(['ffmpeg', '-v', 'error', '-f', 'x11grab', '-draw_mouse', '0', '-framerate', '60', '-video_size', f'{kw}x16', '-i', f'{os.environ["DISPLAY"]}+{L + 360},{T + H - 38}', '-t', '9', '-pix_fmt', 'rgb24', '-f', 'rawvideo', HOME + '/knob.raw'])
 time.sleep(1.5)
-for x in (450, 640, 500, 690, 420, 600, 470, 660): click(x, H - 30); time.sleep(.75)
-film.wait(); raw = open(HOME + '/bar.raw', 'rb').read(); n = bw * bh; frames = [raw[i:i + n] for i in range(0, len(raw) - n + 1, n)]
+for x in places: click(x, H - 30); time.sleep(.75)
+film.wait(); knobs.wait(); raw = open(HOME + '/bar.raw', 'rb').read(); n = bw * bh; frames = [raw[i:i + n] for i in range(0, len(raw) - n + 1, n)]
 # On a slow computer a jump takes long enough for the circle in the play button. That may turn; what lies beside it may not move.
 beside = lambda f: b''.join(f[y * bw:y * bw + 95] for y in range(bh)); circle = sum(1 for f in frames if f != frames[0]); frames = [beside(f) for f in frames]
 still = max(set(frames), key=frames.count); moved = [i for i, f in enumerate(frames) if sum(abs(a - b) > 40 for a, b in zip(f, still)) > 60] if len(set(frames)) > 1 else []
-ok('the buttons stand still while jumping in the song', not moved, f'{len(moved)} of {len(frames)} pictures differ, {circle} with the play button'); ok('it still plays', until(lambda: status() == 'Playing', 5)); shot('3-after-jumps')
+ok('the buttons stand still while jumping in the song', not moved, f'{len(moved)} of {len(frames)} pictures differ, {circle} with the play button'); # Only the round knob is red a few pixels above and below the line. It has to go from place to place, never back in between.
+kr = open(HOME + '/knob.raw', 'rb').read(); way = []
+for f in range(len(kr) // (kw * 48)):
+    p = kr[f * kw * 48:(f + 1) * kw * 48]; red = [x for y in (3, 13) for x in range(kw) if p[(y * kw + x) * 3] > 180 and p[(y * kw + x) * 3 + 1] < 110]
+    if red:
+        at = 360 + sum(red) // len(red)
+        if not way or abs(at - way[-1]) > 6: way.append(at)
+want = list(places); got = way[1:]
+ok('the knob goes straight to every new place', len(got) == len(want) and all(abs(a - b) <= 8 for a, b in zip(got, want)), f'{got} instead of {want}')
+ok('it still plays', until(lambda: status() == 'Playing', 5)); shot('3-after-jumps')
 
 seen = []; run = True
 def watch():

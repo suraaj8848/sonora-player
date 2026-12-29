@@ -63,7 +63,7 @@ jobs:
           cmp out/Sonora-$V.apk signed/arm64.apk; ls -la out; sha256sum out/*
           test "$(gh release view "v$V" --json isDraft --jq .isDraft)" = true
           gh release upload "v$V" "out/sonora_${V}_amd64.deb" "out/Sonora-$V-windows.exe" --clobber
-          gh release download v0.7.2 -p '*.deb' -D old
+          gh release download v0.8.0 -p '*.deb' -D old
           # What is new against the version before, for the owner's PC: small enough to send.
           dpkg-deb -R old/*.deb old/p; dpkg-deb -R "out/sonora_${V}_amd64.deb" new; mkdir -p delta
           (cd new && find . -type f -print0 | sort -z | xargs -0 sha256sum) > delta/files.sha256; (cd old/p && find . -type f -print0 | sort -z | xargs -0 sha256sum) > old.sha256
@@ -93,8 +93,8 @@ jobs:
           go() { xvfb-run -a -s "-screen 0 1280x840x24" dbus-run-session -- bash -c 'openbox & sleep 1; python3 tests/window.py "$1" /opt/sonora/bin/sonora' _ "$1"; }
           # A server has no menu, but every desktop does.
           sudo mkdir -p /usr/share/applications /usr/share/desktop-directories /etc/xdg/menus/applications-merged
-          sudo apt-get install -yq ./deb/sonora_0.7.2_amd64.deb; echo "== 0.7.2, expected to fail"; go /tmp/old || true
-          new=$(ls deb/*.deb | grep -v 0.7.2); echo "== $new"; sudo apt-get install -yq "./$new"; dpkg -V sonora; r=0; go /tmp/new || r=1
+          sudo apt-get install -yq ./deb/sonora_0.8.0_amd64.deb; echo "== 0.8.0, expected to fail"; go /tmp/old || true
+          new=$(ls deb/*.deb | grep -v 0.8.0); echo "== $new"; sudo apt-get install -yq "./$new"; dpkg -V sonora; r=0; go /tmp/new || r=1
           mkdir pictures; for v in old new; do for f in /tmp/$v/*.png; do cp "$f" "pictures/$v-$(basename "$f")"; done; done; exit $r
       - uses: actions/upload-artifact@v4
         if: always()

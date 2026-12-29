@@ -1,4 +1,4 @@
-# 0.7.3 with a full library, then 0.8.0, then the next version with the button inside the app.
+# The version before with a full library, then this one, then the next version with the button inside the app.
 # Usage: windows.ps1 <old.exe> <new.exe> <next version> <address with good/ and damaged/> <folder for pictures>
 param($Old, $New, $Next, $Feed, $Out)
 $ErrorActionPreference = 'Continue'; $script:bad = 0; New-Item -ItemType Directory -Force $Out | Out-Null

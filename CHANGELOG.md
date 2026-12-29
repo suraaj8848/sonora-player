@@ -1,5 +1,10 @@
 # Changes
 
+## 0.8.1 (29 December 2026)
+- Jumping to another place in a song: the sound goes on without a pause, and the bar goes straight there. Before, it went back to the old place for a moment
+- "Now playing" and the moving bars no longer stop for a moment at every jump
+- PC: a jump inside a song no longer counts as another play of it
+
 ## 0.8.0 (29 December 2026)
 - Wrong song? Pick another: the menu of a song shows other matches, and one tap swaps it. It keeps its place, with Undo
 - Repair from Spotify: compares a playlist with its original and shows every change before anything is replaced

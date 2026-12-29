@@ -7,10 +7,10 @@ Open the **[latest release](https://github.com/suraaj8848/sonora-player/releases
 
 | File | For |
 |---|---|
-| `Sonora-0.8.0.apk` | Android 8 or newer. Almost every phone |
-| `Sonora-0.8.0-old-32bit-phones.apk` | Only if Android says the first one does not fit |
-| `Sonora-0.8.0-windows.exe` | Windows 10 or 11, 64-bit |
-| `sonora_0.8.0_amd64.deb` | Debian 12, Ubuntu 22.04, Mint, Kali and newer, 64-bit |
+| `Sonora-0.8.1.apk` | Android 8 or newer. Almost every phone |
+| `Sonora-0.8.1-old-32bit-phones.apk` | Only if Android says the first one does not fit |
+| `Sonora-0.8.1-windows.exe` | Windows 10 or 11, 64-bit |
+| `sonora_0.8.1_amd64.deb` | Debian 12, Ubuntu 22.04, Mint, Kali and newer, 64-bit |
 
 ## 2. Install on the phone
 1. Open the `.apk` on the phone (Downloads, or the Files app).
@@ -28,7 +28,7 @@ On first start, allow access to your music so Sonora can show the songs on the p
 
 **Linux**
 ```
-sudo apt install ./sonora_0.8.0_amd64.deb
+sudo apt install ./sonora_0.8.1_amd64.deb
 ```
 Run this in the folder with the file. Then open **Sonora** from the app menu.
 

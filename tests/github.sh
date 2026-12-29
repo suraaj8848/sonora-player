@@ -24,7 +24,7 @@ part update UpdateTest & part news-screens NewsUiTest & wait
 # These measure sound or use the same ports, so they run alone.
 part link LinkTest; measured fade SoundTest#a_oneSongFadesIntoTheNext
 part sound SoundTest#b_trimmedSongsPlayOnlyTheirPart SoundTest#c_stopsAfterThisSong SoundTest#d_longRecordingsGoOnWhereTheyWere SoundTest#e_soundIsRememberedPerSongAndPerHeadphones SoundTest#f_findsASongByALineOfItsWords SoundTest#g_newReleasesAreTold SoundTest#h_takeoutAddsPlaylistsOnce SoundTest#i_realAnswersOfYouTubeSponsorBlockAndLyrics
-part player PlayerTest#a_readsMusicFolderWithTags PlayerTest#b_playsPausesSeeksAndLosesNothing PlayerTest#c_goesThroughTheQueueWithoutAGap PlayerTest#e_queueControls PlayerTest#f_badFilesAreSkippedAndABadQueueEnds PlayerTest#g_remembersTheQueue
+part player PlayerTest#a_readsMusicFolderWithTags PlayerTest#b_playsPausesSeeksAndLosesNothing PlayerTest#c_goesThroughTheQueueWithoutAGap PlayerTest#e_queueControls PlayerTest#f_badFilesAreSkippedAndABadQueueEnds PlayerTest#g_remembersTheQueue PlayerTest#g_aJumpInsideASongIsNoPause
 part effects PlayerTest#d_equalizerVolumeSpeedAndPitchChangeTheSound
 part new UiTest#downloadsHaveASortMenu UiTest#jumpingInASongMovesNothing UiTest#thePlayButtonDoesNotFlicker UiTest#theSpaceBarKnowsWhenSomebodyWrites
 part screens-1 UiTest#localMusicPlaylistsEqualizerAndThemes & part screens-2 UiTest#listsAndDownloadControls & wait
@@ -34,7 +34,7 @@ part back UiTest#backGoesOneStepAtATime
 part net-spotify SpotifyLiveTest & part net-key ApiKeyTest & part net-mixes MixLiveTest & wait
 part net-links UiTest#linksLongListsAndImports & part net-search UiTest#searchPlayVideoLyricsAndDownload & wait
 ( timeout 1100 python3 tests/wifi.py; echo "wifi ended with $?" ) > "$OUT/wifi.log" 2>&1
-grep -hE "^(ok  |FAIL|NOT RUN|ran |PASS|wifi ended|LIST|LIVE|MIX|LEVELS)" "$OUT"/*.log | cut -c1-330
+grep -hE "^(ok  |FAIL|NOT RUN|ran |PASS|wifi ended|LIST|JUMPS|LIVE|MIX|LEVELS)" "$OUT"/*.log | cut -c1-330
 bad=0
 for l in "$OUT"/*.log; do n=$(basename "$l" .log); [[ $n == wifi ]] && { grep -q "wifi ended with 0" "$l" || { echo "PROBLEM wifi"; tail -8 "$l"; bad=1; }; continue; }
     grep -q "^ran .*bad 0" "$l" && continue; echo "PROBLEM $n"; tail -12 "$l" | cut -c1-300; [[ $n == net-* ]] || bad=1; done

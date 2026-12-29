@@ -59,9 +59,9 @@ jobs:
         shell: pwsh
         run: |
           $cp = (@((Get-ChildItem jars -Directory).FullName) + 'jars\*') -join ';'; $env:SONORA_BIND = '127.0.0.1'; $env:SONORA_ADDRESS = '127.0.0.1'; $env:SONORA_RESOURCES = "$PWD\resources"; $env:SONORA_RECORDER = "$PWD\tests\record.py"; $env:PATH = "$PWD\resources\tools;$env:PATH"; $bad = 0
-          foreach ($t in 'NewsUiTest', 'PlayerTest#b_playsPausesSeeksAndLosesNothing', 'PlayerTest#c_goesThroughTheQueueWithoutAGap', 'PlayerTest#d_equalizerVolumeSpeedAndPitchChangeTheSound', 'PlayerTest#e_queueControls', 'PlayerTest#f_badFilesAreSkippedAndABadQueueEnds', 'PlayerTest#g_remembersTheQueue', 'SoundTest#a_oneSongFadesIntoTheNext', 'SoundTest#b_trimmedSongsPlayOnlyTheirPart', 'SoundTest#c_stopsAfterThisSong', 'SoundTest#d_longRecordingsGoOnWhereTheyWere', 'UiTest#listsAndDownloadControls') {
+          foreach ($t in 'NewsUiTest', 'PlayerTest#b_playsPausesSeeksAndLosesNothing', 'PlayerTest#c_goesThroughTheQueueWithoutAGap', 'PlayerTest#d_equalizerVolumeSpeedAndPitchChangeTheSound', 'PlayerTest#e_queueControls', 'PlayerTest#f_badFilesAreSkippedAndABadQueueEnds', 'PlayerTest#g_remembersTheQueue', 'PlayerTest#g_aJumpInsideASongIsNoPause', 'UiTest#jumpingInASongMovesNothing', 'SoundTest#a_oneSongFadesIntoTheNext', 'SoundTest#b_trimmedSongsPlayOnlyTheirPart', 'SoundTest#c_stopsAfterThisSong', 'SoundTest#d_longRecordingsGoOnWhereTheyWere', 'UiTest#listsAndDownloadControls') {
             $env:SONORA_HOME = "$env:RUNNER_TEMP\" + ($t -replace '\W', '-'); New-Item -ItemType Directory -Force $env:SONORA_HOME | Out-Null
-            "== $t"; & java -Xmx1g '-Djava.awt.headless=true' -cp $cp app.sonora.player.Run $t 2>&1 | Tee-Object "$env:SONORA_HOME.log" | Select-String '^(ok  |FAIL|NOT RUN|ran |LEVELS)' | ForEach-Object { $_.Line.Substring(0, [Math]::Min(400, $_.Line.Length)) }
+            "== $t"; & java -Xmx1g '-Djava.awt.headless=true' -cp $cp app.sonora.player.Run $t 2>&1 | Tee-Object "$env:SONORA_HOME.log" | Select-String '^(ok  |FAIL|NOT RUN|ran |LEVELS|JUMPS)' | ForEach-Object { $_.Line.Substring(0, [Math]::Min(400, $_.Line.Length)) }
             if (-not (Select-String -Path "$env:SONORA_HOME.log" -Pattern '^ran .*bad 0')) { "PROBLEM $t"; Get-Content "$env:SONORA_HOME.log" -Tail 12; $bad = 1 }
           }
           exit $bad
