@@ -5,6 +5,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."; ROOT=$PWD; OUT=$ROOT/desktop/build/pc-tests; rm -rf "$OUT"; mkdir -p "$OUT"
 pulseaudio --kill 2>/dev/null; pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=silent rate=48000 channels=2"
 pactl set-default-sink silent; pactl info | grep Default
+# The silent output works in blocks of two seconds while nothing plays, and the next program has to wait for the rest of one. One quiet stream keeps the blocks short.
+( pacat --raw --rate=48000 --channels=2 --format=s16le --latency-msec=20 < /dev/zero > /dev/null 2>&1 & ); sleep 2
 part() {
     local name=$1; shift
     ( cd desktop; export SONORA_HOME=$OUT/$name.home SONORA_BIND=127.0.0.1 SONORA_ADDRESS=127.0.0.1 SONORA_RESOURCES=$ROOT/desktop/resources/linux-x64; mkdir -p "$SONORA_HOME"

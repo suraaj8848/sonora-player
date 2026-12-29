@@ -66,6 +66,8 @@ jobs:
         run: |
           for i in $(seq 1 60); do gh run download $OLD_RUN -n linux -D old && break; sleep 20; done; sudo apt-get update -q > /dev/null; sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 libglib2.0-bin pulseaudio pulseaudio-utils libgl1 policykit-1 > /dev/null || sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 pulseaudio pulseaudio-utils libgl1 polkitd pkexec > /dev/null
           pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=silent rate=48000 channels=2"
+          # The silent output works in blocks of two seconds while nothing plays, and the next program has to wait for the rest of one. One quiet stream keeps the blocks short.
+          ( pacat --raw --rate=48000 --channels=2 --format=s16le --latency-msec=20 < /dev/zero > /dev/null 2>&1 & ); sleep 2
           python3 -m http.server 8123 --bind 127.0.0.1 -d give/feed > /tmp/feed.log 2>&1 &
           # This machine is a server without a menu. The new package installs there too; the old one needs a menu, as every desktop has.
           sudo apt-get install -yq ./give/new.deb > /tmp/plain.log 2>&1 && echo "ok   installs without a desktop" || { echo "FAIL installs without a desktop"; tail -20 /tmp/plain.log; exit 1; }

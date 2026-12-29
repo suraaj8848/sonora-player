@@ -90,6 +90,8 @@ jobs:
       - run: |
           sudo apt-get update -q; sudo apt-get install -yq xvfb openbox xdotool ffmpeg dbus-x11 libglib2.0-bin pulseaudio pulseaudio-utils libgl1
           pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=silent rate=48000 channels=2"
+          # The silent output works in blocks of two seconds while nothing plays, and the next program has to wait for the rest of one. One quiet stream keeps the blocks short.
+          ( pacat --raw --rate=48000 --channels=2 --format=s16le --latency-msec=20 < /dev/zero > /dev/null 2>&1 & ); sleep 2
           go() { xvfb-run -a -s "-screen 0 1280x840x24" dbus-run-session -- bash -c 'openbox & sleep 1; python3 tests/window.py "$1" /opt/sonora/bin/sonora' _ "$1"; }
           # A server has no menu, but every desktop does.
           sudo mkdir -p /usr/share/applications /usr/share/desktop-directories /etc/xdg/menus/applications-merged
