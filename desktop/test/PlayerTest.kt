@@ -19,6 +19,10 @@ import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** Writes everything the silent output plays into `f`, until the process is ended. */
+fun recorder(f: File): Process = if (windows) ProcessBuilder("python", System.getenv("SONORA_RECORDER") ?: "tests/record.py", f.path).inheritIO().start().also { p -> repeat(300) { if (f.length() < 40_000 && p.isAlive) Thread.sleep(50) } }
+    else ProcessBuilder("parec", "-d", "silent.monitor", "--format=s16le", "--rate=48000", "--channels=2", "--latency-msec=20").redirectOutput(f).start().also { Thread.sleep(400) }
+
 /** Plays real files and streams and measures the sound that comes out. Run inside tests/quiet-sound.sh. */
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class PlayerTest {
@@ -26,7 +30,7 @@ class PlayerTest {
     private fun song(name: String) = Library.load().here.first { it.title == name }
     private val now get() = player.state.value
 
-    private class Tape { init { player.pause(); Thread.sleep(300) };  val f = File.createTempFile("tape", ".raw"); val p: Process = ProcessBuilder("parec", "-d", "silent.monitor", "--format=s16le", "--rate=48000", "--channels=2", "--latency-msec=20").redirectOutput(f).start().also { Thread.sleep(400) }
+    private class Tape { init { player.pause(); Thread.sleep(300) };  val f = File.createTempFile("tape", ".raw"); val p: Process = recorder(f)
         fun stop(): ShortArray { Thread.sleep(300); p.destroy(); p.waitFor(); val b = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer(); f.delete(); return ShortArray(b.remaining() / 2) { b.get(it * 2) } } }
     /** Level of one frequency in decibels. */
     private fun level(s: ShortArray, hz: Double): Double { var a = 0.0; var b = 0.0; s.forEachIndexed { i, v -> val w = 2 * PI * hz * i / RATE; a += v * cos(w); b += v * sin(w) }; return 20 * log10(sqrt(a * a + b * b) * 2 / s.size / 32768 + 1e-9) }

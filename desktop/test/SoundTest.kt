@@ -27,7 +27,7 @@ class SoundTest {
     private fun song(name: String) = Library.load().here.first { it.title == name }
     private fun record(play: () -> Unit): ShortArray {
         player.pause(); Thread.sleep(300)
-        val f = File.createTempFile("tape", ".raw"); val p = ProcessBuilder("parec", "-d", "silent.monitor", "--format=s16le", "--rate=48000", "--channels=2", "--latency-msec=20").redirectOutput(f).start(); Thread.sleep(400)
+        val f = File.createTempFile("tape", ".raw"); val p = recorder(f)
         play(); Thread.sleep(300); p.destroy(); p.waitFor(); val b = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer(); f.delete()
         val s = ShortArray(b.remaining() / 2) { b.get(it * 2) }; return s.copyOfRange(s.indexOfFirst { abs(it.toInt()) > 200 }.coerceAtLeast(0), s.indexOfLast { abs(it.toInt()) > 200 } + 1)
     }
